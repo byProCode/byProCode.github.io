@@ -1,0 +1,18 @@
+---
+import Base from '../layouts/Base.astro';
+import PostList from '../components/PostList.astro';
+import { getPosts } from '../utils';
+
+const posts = await getPosts();
+const years = [...new Set(posts.map((p) => p.data.date.getFullYear()))];
+---
+<Base title="归档">
+  <h1 class="page-title">归档</h1>
+  <p class="lead">共 {posts.length} 篇文章。</p>
+  {years.map((year) => (
+    <section>
+      <p class="section-label">{year}</p>
+      <PostList posts={posts.filter((p) => p.data.date.getFullYear() === year)} />
+    </section>
+  ))}
+</Base>

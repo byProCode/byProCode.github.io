@@ -1,0 +1,17 @@
+---
+import Base from '../layouts/Base.astro';
+import PostList from '../components/PostList.astro';
+import { SITE_DESCRIPTION } from '../consts';
+import { getPosts, url } from '../utils';
+
+const posts = await getPosts();
+const recent = posts.slice(0, 10);
+---
+<Base>
+  <h1 class="page-title">你好，我是 byProCode。</h1>
+  <p class="lead">{SITE_DESCRIPTION}</p>
+
+  <p class="section-label">最近文章</p>
+  <PostList posts={recent} />
+  {posts.length > recent.length && <p class="meta" style="margin-top:20px"><a href={url('/archive/')}>全部 {posts.length} 篇 →</a></p>}
+</Base>

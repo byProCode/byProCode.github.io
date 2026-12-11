@@ -1,0 +1,12 @@
+---
+import { url, formatDate } from '../utils';
+const { posts } = Astro.props;
+---
+<ul class="post-list">
+  {posts.map((post: any) => (
+    <li>
+      <time datetime={post.data.date.toISOString()}>{formatDate(post.data.date)}</time>
+      <a href={url(`/blog/${post.id}/`)}>{post.data.title}{post.data.draft && '（草稿）'}</a>
+    </li>
+  ))}
+</ul>
