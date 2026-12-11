@@ -41,22 +41,24 @@ function klHour(): number {
   const [h, m, s] = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kuala_Lumpur', hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' }).format(new Date()).split(':').map(Number);
   return (h % 24) + m / 60 + s / 3600;
 }
-const klClock = () => new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Kuala_Lumpur', hour12: false, hour: '2-digit', minute: '2-digit' }).format(new Date());
+const forcedHour = () => { const q = new URLSearchParams(location.search).get('hour'); return q !== null && !Number.isNaN(Number(q)) ? ((Number(q) % 24) + 24) % 24 : null; };
+const realClock = () => new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Kuala_Lumpur', hour12: false, hour: '2-digit', minute: '2-digit' }).format(new Date());
+const klClock = () => { const f = forcedHour(); return f === null ? realClock() : `${String(Math.floor(f)).padStart(2, '0')}:${String(Math.round((f % 1) * 60)).padStart(2, '0')}`; };
 
 function describeEvent(e: any): string {
   const repo = e.repo.name.split('/')[1] ?? e.repo.name;
   const p = e.payload ?? {};
   switch (e.type) {
-    case 'PushEvent': return `推送代码到 ${repo}`;
-    case 'CreateEvent': return p.ref_type === 'repository' ? `创建仓库 ${repo}` : `在 ${repo} 创建${p.ref_type === 'tag' ? '标签' : '分支'}`;
-    case 'PullRequestEvent': return `${p.action === 'opened' ? '发起' : p.action === 'closed' ? '合并/关闭' : '更新'} ${repo} 的 PR #${p.number}`;
-    case 'IssuesEvent': return `${p.action === 'opened' ? '新建' : '更新'} ${repo} 的 issue`;
-    case 'IssueCommentEvent': return `在 ${repo} 评论`;
+    case 'PushEvent': return `往 ${repo} 推了代码`;
+    case 'CreateEvent': return p.ref_type === 'repository' ? `新建了仓库 ${repo}` : `在 ${repo} 开了一个${p.ref_type === 'tag' ? '标签' : '分支'}`;
+    case 'PullRequestEvent': return `${p.action === 'opened' ? '发起了' : p.action === 'closed' ? '合并了' : '更新了'} ${repo} 的 PR #${p.number}`;
+    case 'IssuesEvent': return `${p.action === 'opened' ? '新建了' : '更新了'} ${repo} 的 issue`;
+    case 'IssueCommentEvent': return `在 ${repo} 留了评论`;
     case 'WatchEvent': return `star 了 ${repo}`;
     case 'ForkEvent': return `fork 了 ${repo}`;
-    case 'ReleaseEvent': return `发布 ${repo} ${p.release?.tag_name ?? ''}`.trim();
+    case 'ReleaseEvent': return `发布了 ${repo} ${p.release?.tag_name ?? ''}`.trim();
     case 'PublicEvent': return `公开了 ${repo}`;
-    default: return `${String(e.type).replace('Event', '')} · ${repo}`;
+    default: return `在 ${repo} 有了新动作`;
   }
 }
 
@@ -102,82 +104,57 @@ function renderLive() {
   });
 }
 
-/* ───────── 首页的「窗外」 ───────── */
+/* ───────── 天色：全站配色跟着吉隆坡时间走 ───────── */
 
-const scene = document.getElementById('scene') as SVGSVGElement | null;
-const PHASES = {
-  night: { a: '#090d20', b: '#1e2449', bld: '#0b1029', far: '#141b3f', ground: '#070a1a', stars: 1 },
-  dawn: { a: '#2a2f5f', b: '#e9a47f', bld: '#131836', far: '#3d3c69', ground: '#0c0f24', stars: 0.25 },
-  day: { a: '#4f97d3', b: '#c4e2f3', bld: '#1c2747', far: '#7c9dc0', ground: '#141c33', stars: 0 },
-  dusk: { a: '#27285a', b: '#e2805d', bld: '#11152f', far: '#3a3764', ground: '#0a0d20', stars: 0.3 },
-};
+function phaseOf(h: number) {
+  return h < 5.5 || h >= 19.7 ? 'night' : h < 7.2 ? 'dawn' : h < 17.8 ? 'day' : 'dusk';
+}
+function periodOf(h: number) {
+  return h < 5 ? '凌晨' : h < 8 ? '清晨' : h < 11 ? '上午' : h < 13 ? '中午' : h < 17 ? '下午' : h < 19 ? '傍晚' : h < 23 ? '晚上' : '深夜';
+}
+
+const orb = document.getElementById('orb');
+const heroLine = document.getElementById('hero-line');
+
 function renderScene() {
-  if (!scene) return;
   const h = klHour();
-  const phase = h < 5.5 || h >= 19.7 ? 'night' : h < 7.2 ? 'dawn' : h < 17.8 ? 'day' : 'dusk';
-  const c = PHASES[phase];
-  scene.querySelector('#sky-a')!.setAttribute('stop-color', c.a);
-  scene.querySelector('#sky-b')!.setAttribute('stop-color', c.b);
-  scene.style.setProperty('--bld', c.bld);
-  scene.style.setProperty('--far', c.far);
-  scene.style.setProperty('--ground', c.ground);
-  (scene.querySelector('#stars') as SVGElement).style.opacity = String(c.stars);
-  scene.dataset.phase = phase;
+  document.documentElement.dataset.phase = phaseOf(h);
 
-  // 太阳 7→19 点、月亮 19→次日 7 点，各自从左到右划一道弧
-  const sun = h >= 7 && h < 19;
-  const f = sun ? (h - 7) / 12 : ((h + 24 - 19) % 24) / 12;
-  const x = 40 + f * 320, y = 250 - Math.sin(Math.PI * f) * 190;
-  scene.querySelector('#orb')!.setAttribute('transform', `translate(${x.toFixed(1)} ${y.toFixed(1)})`);
-  scene.querySelector('#orb-disc')!.setAttribute('fill', sun ? '#ffe7a0' : '#f3f0e2');
-  scene.querySelector<SVGElement>('[data-key="time"]')!.dataset.caption = `${sun ? '太阳' : '月亮'} · 吉隆坡 ${klClock()}`;
-
-  const t = term();
-  scene.querySelector<SVGElement>('[data-key="study"]')!.dataset.caption = 'week' in t ? `广告牌 · ${t.name}，第 ${t.week} / ${t.total} 周` : '广告牌 · 假期中';
-  if (events?.length) {
-    const recent = Date.now() - +new Date(events[0].created_at) < DAY;
-    scene.querySelector('#beacon')!.classList.toggle('on', recent);
-    scene.querySelector<SVGElement>('[data-key="github"]')!.dataset.caption = `路过的列车 · ${ago(events[0].created_at)}${describeEvent(events[0])}`;
+  if (orb) {
+    // 太阳 7→19 点、月亮 19→次日 7 点，各自从左到右在天上划一道弧
+    const sun = h >= 7 && h < 19;
+    const f = sun ? (h - 7) / 12 : ((h + 24 - 19) % 24) / 12;
+    orb.style.left = `${44 + f * 46}%`; // 只在右半边走，不压到左边的文字
+    orb.style.top = `${50 - Math.sin(Math.PI * f) * 34}%`;
+    orb.dataset.kind = sun ? 'sun' : 'moon';
   }
+
+  if (heroLine) {
+    const weekday = new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Kuala_Lumpur', weekday: 'long' }).format(new Date());
+    const t = term();
+    const lines = [
+      `吉隆坡，${periodOf(h)} ${klClock()}。`,
+      'week' in t ? `<a href="now/">第 ${t.week} 周</a>的${weekday}。` : `假期里的${weekday}。`,
+    ];
+    if (events?.length) {
+      const e = events[0];
+      lines.push(`${ago(e.created_at)}，我<a href="https://github.com/${esc(e.repo.name)}">${esc(describeEvent(e))}</a>。`);
+    }
+    heroLine.innerHTML = lines.map((l) => `<span>${l}</span>`).join('');
+  }
+
 }
 
-const caption = document.getElementById('scene-caption');
-function highlight(key: string | null) {
-  document.querySelectorAll('.hl').forEach((el) => el.classList.remove('hl'));
-  if (key) document.querySelectorAll(`[data-key="${key}"]`).forEach((el) => el.classList.add('hl'));
-  if (!caption) return;
-  const obj = key ? scene?.querySelector<SVGElement>(`.obj[data-key="${key}"]`) : null;
-  caption.textContent = obj?.dataset.caption ?? caption.dataset.default!;
-}
-document.querySelectorAll<HTMLElement | SVGElement>('[data-key]').forEach((el) => {
-  el.addEventListener('mouseenter', () => highlight(el.dataset.key!));
-  el.addEventListener('mouseleave', () => highlight(null));
-  el.addEventListener('focus', () => highlight(el.dataset.key!));
-  el.addEventListener('blur', () => highlight(null));
-});
-
-// 有新动态时，让列车开过去一趟
-let lastEventId: string | null = null;
-function runTrain() {
-  const train = scene?.querySelector<SVGElement>('#train');
-  if (!train || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-  train.classList.remove('go');
-  void train.getBoundingClientRect();
-  train.classList.add('go');
-}
 function afterEvents() {
   renderLive();
   renderScene();
-  const id = events?.[0]?.id ?? null;
-  if (id && id !== lastEventId) runTrain();
-  lastEventId = id;
 }
 
 renderLive();
 renderScene();
 setInterval(renderLive, 20_000);
-setInterval(renderScene, 60_000);
-if (scene || document.querySelector('[data-live^="github"]')) {
+setInterval(renderScene, 20_000);
+if (heroLine || document.querySelector('[data-live^="github"]')) {
   loadEvents().then(afterEvents);
   setInterval(() => { if (!document.hidden) loadEvents(true).then(afterEvents); }, 120_000);
 }

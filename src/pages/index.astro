@@ -1,16 +1,31 @@
 ---
 import Base from '../layouts/Base.astro';
-import Scene from '../components/Scene.astro';
-import { SITE_TITLE, SITE_DESCRIPTION, AUTHOR, GITHUB_URL } from '../consts';
+import { SITE_TITLE, SITE_DESCRIPTION, AUTHOR, GITHUB_URL, NAV } from '../consts';
 import { DEGREE } from '../data/study';
-import { getPosts, url } from '../utils';
+import { getPosts, url, formatDate } from '../utils';
 import { getGitHub } from '../lib/github';
 
 const posts = await getPosts();
 const gh = await getGitHub();
-const essays = posts.filter((p) => !p.data.tags.includes('周报'));
-const latest = essays[0];
-const hasWeekly = posts.some((p) => p.data.tags.includes('周报'));
+
+// 过去十二个月，每个月一重山：days 是每天的提交数，posts 是写了文章的日子
+const today = new Date(Date.now() + 8 * 3600_000).toISOString().slice(0, 10);
+const counts = new Map((gh.contributions?.weeks ?? []).flat().map((d) => [d.date, d.count]));
+const postDates = posts.map((p) => formatDate(p.data.date));
+const [ty, tm] = today.split('-').map(Number);
+const months = Array.from({ length: 12 }, (_, i) => {
+  const first = new Date(Date.UTC(ty, tm - 1 - (11 - i), 1));
+  const y = first.getUTCFullYear(), m = first.getUTCMonth();
+  const key = `${y}-${String(m + 1).padStart(2, '0')}`;
+  const len = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+  const days = Array.from({ length: len }, (_, d) => counts.get(`${key}-${String(d + 1).padStart(2, '0')}`) ?? 0);
+  const written = postDates.filter((p) => p.startsWith(key));
+  const total = days.reduce((a, b) => a + b, 0), active = days.filter(Boolean).length;
+  const parts = [`${y} 年 ${m + 1} 月`, active ? `${active} 天动笔，${total} 次提交` : '雾里，很安静'];
+  if (written.length) parts.push(`${written.length} 篇文章`);
+  return { caption: parts.join('　'), days, posts: [...new Set(written.map((p) => Number(p.slice(8)) - 1))] };
+});
+
 const jsonLd = {
   '@context': 'https://schema.org',
   '@type': 'Person',
@@ -24,21 +39,31 @@ const jsonLd = {
 ---
 <Base home>
   <script type="application/ld+json" slot="head" set:html={JSON.stringify(jsonLd)} />
-  <div class="home">
-    <main class="intro">
-      <h1 class="sr">{SITE_TITLE}</h1>
-      <p>
-        <strong>你好，我是 Procode。</strong>在 <a href={url('/about/')}>{DEGREE.school}</a> 读计算机科学，这学期走到了<a href={url('/now/')} data-key="study" class="live" data-live="week">第 – 周</a>。
-      </p>
-      <p>
-        学到的东西我会<a href={url('/archive/')} data-key="write">写下来</a>{latest && <>，最近一篇是<a href={url(`/blog/${latest.id}/`)} data-key="write">《{latest.data.title}》</a></>}。代码放在 <a href={GITHUB_URL} data-key="github">GitHub</a>，上一次动手是<a href={url('/now/')} data-key="github" class="live" data-live="github-ago">不久前</a>，做出来的东西都在<a href={url('/projects/')} data-key="code">项目</a>里。
-      </p>
-      <p>
-        {hasWeekly && <>每个周日，这里会自己长出一篇<a href={url('/tags/周报/')} data-key="write">周报</a>。</>}想快速认识我，看<a href={url('/resume/')} data-key="cv">简历</a>；想知道我<a href={url('/now/')} data-key="time">此刻</a>在做什么，看窗外。
-      </p>
-      <p class="hint">窗外亮着的每一扇窗，都是我写了代码的一天。</p>
-      <footer class="home-foot">© {new Date().getFullYear()} {AUTHOR} · <a href={url('/rss.xml')}>RSS</a></footer>
+  <div class="scroll">
+    <div class="orb" id="orb" aria-hidden="true"></div>
+    <canvas id="shan" aria-label="十二重山：过去十二个月，一个月一重，山势是那个月写下的代码"></canvas>
+
+    <header class="scroll-head">
+      <span class="name">{SITE_TITLE}</span>
+      <nav aria-label="导航">
+        {NAV.map((item) => <a href={url(item.href)}>{item.label}</a>)}
+        <button type="button" id="sound-btn" aria-pressed="false" title="划过山可以拨出声音">声 · 关</button>
+      </nav>
+    </header>
+
+    <main class="verse">
+      <h1 id="hero-line">你好，我是 Procode。</h1>
+      <p class="sub">在 {DEGREE.school} 读计算机科学。</p>
     </main>
-    <Scene weeks={gh.contributions?.weeks ?? null} posts={essays.length} />
+
+    <div class="side" aria-hidden="true">
+      <p class="inscription">十二重山　一月一重　山势即所作</p>
+      <span class="seal">程序<br />之山</span>
+    </div>
+    <p class="shan-caption" id="shan-caption" aria-live="polite"></p>
   </div>
+  <script type="application/json" id="shan-data" set:html={JSON.stringify(months)} />
+  <script>
+    import '../scripts/shan.ts';
+  </script>
 </Base>

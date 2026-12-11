@@ -1,4 +1,5 @@
 ---
+import '@fontsource-variable/inter';
 import '../styles/global.css';
 import { SITE_TITLE, SITE_DESCRIPTION, AUTHOR, GITHUB_URL, GITHUB_USER, NAV } from '../consts';
 import { DEGREE, TERMS } from '../data/study';
@@ -22,7 +23,6 @@ const siteData = {
     <title>{fullTitle}</title>
     <meta name="description" content={description} />
     <meta name="author" content={AUTHOR} />
-    <meta name="theme-color" content="#0f0f10" />
     <meta property="og:title" content={fullTitle} />
     <meta property="og:description" content={description} />
     <meta property="og:type" content="website" />
@@ -30,6 +30,15 @@ const siteData = {
     <link rel="canonical" href={new URL(path, Astro.site)} />
     <link rel="icon" type="image/svg+xml" href={url('/favicon.svg')} />
     <link rel="alternate" type="application/rss+xml" title={SITE_TITLE} href={url('/rss.xml')} />
+    <script is:inline>
+      // 全站配色跟着吉隆坡的时间走：night / dawn / day / dusk。网址加 ?hour=13 可预览其他时段
+      (function () {
+        var q = new URLSearchParams(location.search).get('hour');
+        var d = new Date(Date.now() + 8 * 3600000);
+        var h = q !== null && !isNaN(+q) ? ((+q % 24) + 24) % 24 : d.getUTCHours() + d.getUTCMinutes() / 60;
+        document.documentElement.dataset.phase = h < 5.5 || h >= 19.7 ? 'night' : h < 7.2 ? 'dawn' : h < 17.8 ? 'day' : 'dusk';
+      })();
+    </script>
     <slot name="head" />
   </head>
   <body>
