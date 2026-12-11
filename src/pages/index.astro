@@ -1,41 +1,16 @@
 ---
 import Base from '../layouts/Base.astro';
-import Heatmap from '../components/Heatmap.astro';
-import { SITE_TITLE, SITE_DESCRIPTION, AUTHOR, GITHUB_URL, PROMPT_USER, PROMPT_HOST, SITE_BORN } from '../consts';
-import { DEGREE, TERMS } from '../data/study';
-import { getPosts, url, formatDate } from '../utils';
+import Scene from '../components/Scene.astro';
+import { SITE_TITLE, SITE_DESCRIPTION, AUTHOR, GITHUB_URL } from '../consts';
+import { DEGREE } from '../data/study';
+import { getPosts, url } from '../utils';
 import { getGitHub } from '../lib/github';
 
 const posts = await getPosts();
 const gh = await getGitHub();
-const now = Date.now();
-const DAY = 86_400_000;
-
-// —— htop：进程表 ——
-const termState = (t: { start: string; end: string }) => (now > +new Date(t.end) + DAY ? 'done' : now >= +new Date(t.start) ? 'running' : 'queued');
-const shownTerm = TERMS.find((t) => termState(t) === 'running') ?? TERMS.find((t) => termState(t) === 'queued');
-const units = (shownTerm?.units ?? []).map((u) => ({ pid: u.code.replace(/\D/g, ''), name: u.code, desc: u.name ?? '', state: termState(shownTerm!) }));
-
-// —— htop：负载（最近 7 / 30 / 365 天的贡献数）——
-const days = gh.contributions?.weeks.flat() ?? [];
-const sumSince = (n: number) => days.filter((d) => +new Date(d.date) > now - n * DAY).reduce((a, d) => a + d.count, 0);
-const load = gh.contributions ? [sumSince(7), sumSince(30), gh.contributions.total] : null;
-
-// —— git log：构建时已知的节点（文章 + 人生节点），GitHub 动态由浏览器实时补上 ——
-const life = [
-  { t: SITE_BORN, lane: 'life', msg: '博客上线', href: url('/about/') },
-  { t: DEGREE.start, lane: 'life', msg: `入学 ${DEGREE.school}` },
-  { t: DEGREE.end, lane: 'life', msg: '毕业（预计）' },
-  ...TERMS.flatMap((t) => [
-    { t: t.start, lane: 'life', msg: `${t.name} 开学 · ${t.units.map((u) => u.code).join(' ')}` },
-    { t: t.end, lane: 'life', msg: `${t.name} 结束` },
-  ]),
-];
-const entries = [
-  ...life,
-  ...posts.map((p) => ({ t: formatDate(p.data.date), lane: 'write', msg: p.data.title, href: url(`/blog/${p.id}/`) })),
-];
-
+const essays = posts.filter((p) => !p.data.tags.includes('周报'));
+const latest = essays[0];
+const hasWeekly = posts.some((p) => p.data.tags.includes('周报'));
 const jsonLd = {
   '@context': 'https://schema.org',
   '@type': 'Person',
@@ -46,66 +21,24 @@ const jsonLd = {
   alumniOf: { '@type': 'CollegeOrUniversity', name: DEGREE.school },
   knowsAbout: gh.languages.map((l) => l.name),
 };
-const P = `${PROMPT_USER}@${PROMPT_HOST}`;
 ---
-<Base command="htop">
+<Base home>
   <script type="application/ld+json" slot="head" set:html={JSON.stringify(jsonLd)} />
-  <h1 style="position:absolute;left:-9999px">{SITE_TITLE}</h1>
-
-  <section class="htop" aria-label="实时状态">
-    <div class="meters">
-      <div>
-        <p><b>SEM</b><span data-live="meter-term">[…]</span></p>
-        <p><b>DEG</b><span data-live="meter-degree">[…]</span></p>
-        <p><b>DAY</b><span data-live="meter-day">[…]</span></p>
-      </div>
-      <dl class="kv">
-        <dt>Host</dt><dd>{DEGREE.school} · Computer Science</dd>
-        <dt>Tasks</dt><dd>{units.length} 门课程，{gh.repos.length} 个项目，{posts.length} 篇文章</dd>
-        {load && <><dt>Load</dt><dd title="最近 7 天 / 30 天 / 一年的 GitHub 贡献数">{load.join(' / ')} <span class="muted">commits 7d/30d/1y</span></dd></>}
-        <dt>Uptime</dt><dd><span data-live="uptime">…</span> <span class="muted">·</span> <span data-live="clock">…</span></dd>
-      </dl>
-    </div>
-
-    <div class="ptable-wrap">
-      <table class="ptable">
-        <thead><tr><th>PID</th><th class="hide-sm">USER</th><th>STATE</th><th>LAST</th><th>COMMAND</th></tr></thead>
-        <tbody>
-          <tr class="hot">
-            <td>1</td><td class="hide-sm">{PROMPT_USER}</td><td class="ok">running</td>
-            <td data-live="github-ago">…</td>
-            <td><span data-live="github-what" class="muted">读取 GitHub 实时动态…</span></td>
-          </tr>
-          {units.map((u) => (
-            <tr>
-              <td>{u.pid}</td><td class="hide-sm">monash</td><td class={u.state === 'running' ? 'ok' : 'muted'}>{u.state}</td>
-              <td class="muted">{shownTerm!.name.replace(/^\d+\s*/, '')}</td>
-              <td><a href={url('/now/')}>{u.name}</a> <span class="muted hide-sm">{u.desc}</span></td>
-            </tr>
-          ))}
-          {gh.repos.slice(0, 5).map((r, i) => (
-            <tr>
-              <td>{2000 + i}</td><td class="hide-sm">github</td><td data-live="repo-state" data-time={r.pushedAt}>…</td>
-              <td data-live="ago" data-time={r.pushedAt} class="muted">{r.pushedAt.slice(0, 10)}</td>
-              <td><a href={r.url}>{r.name}</a> <span class="muted hide-sm">{r.language}</span></td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-    {gh.contributions && <Heatmap weeks={gh.contributions.weeks} />}
-  </section>
-
-  <p class="cmd" style="margin-top:24px"><span class="ps1">{P}:<b>~</b>$</span> git log --graph --all <span class="muted hide-sm"># 我做的每件事都会自动变成一条提交</span></p>
-  <div class="lanes" id="lane-filter" role="group" aria-label="按分支筛选">
-    <button type="button" data-lane="life" aria-pressed="true"><i></i>life <span>学业节点</span></button>
-    <button type="button" data-lane="write" aria-pressed="true"><i></i>write <span>文章与周报</span></button>
-    <button type="button" data-lane="code" aria-pressed="true"><i></i>code <span>GitHub 实时</span></button>
+  <div class="home">
+    <main class="intro">
+      <h1 class="sr">{SITE_TITLE}</h1>
+      <p>
+        <strong>你好，我是 Procode。</strong>在 <a href={url('/about/')}>{DEGREE.school}</a> 读计算机科学，这学期走到了<a href={url('/now/')} data-key="study" class="live" data-live="week">第 – 周</a>。
+      </p>
+      <p>
+        学到的东西我会<a href={url('/archive/')} data-key="write">写下来</a>{latest && <>，最近一篇是<a href={url(`/blog/${latest.id}/`)} data-key="write">《{latest.data.title}》</a></>}。代码放在 <a href={GITHUB_URL} data-key="github">GitHub</a>，上一次动手是<a href={url('/now/')} data-key="github" class="live" data-live="github-ago">不久前</a>，做出来的东西都在<a href={url('/projects/')} data-key="code">项目</a>里。
+      </p>
+      <p>
+        {hasWeekly && <>每个周日，这里会自己长出一篇<a href={url('/tags/周报/')} data-key="write">周报</a>。</>}想快速认识我，看<a href={url('/resume/')} data-key="cv">简历</a>；想知道我<a href={url('/now/')} data-key="time">此刻</a>在做什么，看窗外。
+      </p>
+      <p class="hint">窗外亮着的每一扇窗，都是我写了代码的一天。</p>
+      <footer class="home-foot">© {new Date().getFullYear()} {AUTHOR} · <a href={url('/rss.xml')}>RSS</a></footer>
+    </main>
+    <Scene weeks={gh.contributions?.weeks ?? null} posts={essays.length} />
   </div>
-  <ol class="gitlog" id="life-log">
-    {posts.slice(0, 10).map((p) => (
-      <li><span class="graph">●</span><time>{formatDate(p.data.date)}</time><span><a href={url(`/blog/${p.id}/`)}>{p.data.title}</a></span></li>
-    ))}
-  </ol>
-  <script type="application/json" id="life-data" set:html={JSON.stringify(entries)} />
 </Base>

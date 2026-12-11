@@ -14,11 +14,11 @@ export async function getStaticPaths() {
 const { post, newer, older } = Astro.props;
 const { Content } = await render(post);
 ---
-<Base title={post.data.title} description={post.data.description} cwd="~/posts" command={`cat ${post.id}.md`}>
+<Base title={post.data.title} description={post.data.description}>
   <article>
     <header class="post-head">
-      <h1>{post.data.title}</h1>
-      <p class="muted" style="margin:6px 0 0">
+      <h1 class="page-title">{post.data.title}</h1>
+      <p>
         <time datetime={post.data.date.toISOString()}>{formatDate(post.data.date)}</time>
         {post.data.updated && <span> · 更新于 {formatDate(post.data.updated)}</span>}
         {post.data.tags.map((tag) => <span> · <a href={url(`/tags/${tag}/`)}>#{tag}</a></span>)}

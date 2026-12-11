@@ -2,7 +2,7 @@
 import Base from '../layouts/Base.astro';
 import { url } from '../utils';
 ---
-<Base title="404" command="cat ./这个页面">
-  <h1 class="warn">cat: 没有那个文件或目录 (404)</h1>
-  <p class="muted" style="margin:6px 0 0"><a href={url('/')}>cd ~</a> 回到首页，或者在下面输入 help</p>
+<Base title="404">
+  <h1 class="page-title">这里什么都没有</h1>
+  <p class="lead">页面不存在，或者已经搬走了。<a href={url('/')}>回到首页</a></p>
 </Base>

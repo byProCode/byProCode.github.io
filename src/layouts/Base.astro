@@ -1,35 +1,28 @@
 ---
 import '../styles/global.css';
-import { SITE_TITLE, SITE_DESCRIPTION, AUTHOR, GITHUB_URL, GITHUB_USER, NAV, PROMPT_USER, PROMPT_HOST, SITE_BORN } from '../consts';
+import { SITE_TITLE, SITE_DESCRIPTION, AUTHOR, GITHUB_URL, GITHUB_USER, NAV } from '../consts';
 import { DEGREE, TERMS } from '../data/study';
 import { url } from '../utils';
 
-interface Props { title?: string; description?: string; cwd?: string; command: string }
-const { title, description = SITE_DESCRIPTION, cwd = '~', command } = Astro.props;
+interface Props { title?: string; description?: string; home?: boolean }
+const { title, description = SITE_DESCRIPTION, home = false } = Astro.props;
 const fullTitle = title ? `${title} · ${SITE_TITLE}` : SITE_TITLE;
 const path = Astro.url.pathname;
-const isActive = (href: string) => {
-  const target = url(href);
-  return href === '/' ? path === target : path.startsWith(target);
-};
 const siteData = {
-  base: import.meta.env.BASE_URL.replace(/\/$/, ''),
   user: GITHUB_USER,
-  born: SITE_BORN,
-  degree: DEGREE,
+  degree: { start: DEGREE.start, end: DEGREE.end },
   terms: TERMS.map(({ name, start, end }) => ({ name, start, end })),
-  prompt: `${PROMPT_USER}@${PROMPT_HOST}`,
-  cwd,
 };
 ---
 <!doctype html>
-<html lang="zh-CN" data-theme="dark">
+<html lang="zh-CN">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>{fullTitle}</title>
     <meta name="description" content={description} />
     <meta name="author" content={AUTHOR} />
+    <meta name="theme-color" content="#0f0f10" />
     <meta property="og:title" content={fullTitle} />
     <meta property="og:description" content={description} />
     <meta property="og:type" content="website" />
@@ -37,40 +30,31 @@ const siteData = {
     <link rel="canonical" href={new URL(path, Astro.site)} />
     <link rel="icon" type="image/svg+xml" href={url('/favicon.svg')} />
     <link rel="alternate" type="application/rss+xml" title={SITE_TITLE} href={url('/rss.xml')} />
-    <script is:inline>
-      document.documentElement.dataset.theme = localStorage.getItem('theme') || 'dark';
-    </script>
     <slot name="head" />
   </head>
   <body>
-    <div class="term">
-      <div class="term-bar">
-        <span class="dots"><i></i><i></i><i></i></span>
-        <span class="term-title">{PROMPT_USER}@{PROMPT_HOST}: {cwd}</span>
-        <button type="button" id="theme-btn" title="切换配色（也可以输入 theme）">theme</button>
+    {home ? (
+      <slot />
+    ) : (
+      <div class="page">
+        <header class="site-header">
+          <a class="name" href={url('/')}>{SITE_TITLE}</a>
+          <nav aria-label="导航">
+            {NAV.map((item) => (
+              <a href={url(item.href)} aria-current={path.startsWith(url(item.href)) ? 'page' : undefined}>{item.label}</a>
+            ))}
+          </nav>
+        </header>
+        <main><slot /></main>
+        <footer class="site-footer">
+          <span>© {new Date().getFullYear()} {AUTHOR}</span>
+          <span><a href={GITHUB_URL}>GitHub</a> · <a href={url('/rss.xml')}>RSS</a> · <a href={url('/tags/')}>标签</a></span>
+        </footer>
       </div>
-      <nav class="term-nav" aria-label="导航">
-        {NAV.map((item) => (
-          <a href={url(item.href)} aria-current={isActive(item.href) ? 'page' : undefined}>{item.cmd}<small>{item.label}</small></a>
-        ))}
-      </nav>
-      <div class="term-body" id="term-body">
-        <p class="cmd"><span class="ps1">{PROMPT_USER}@{PROMPT_HOST}:<b>{cwd}</b>$</span> {command}</p>
-        <main class="out"><slot /></main>
-        <div id="term-output" aria-live="polite"></div>
-        <form id="term-form" autocomplete="off">
-          <label class="ps1" for="term-input">{PROMPT_USER}@{PROMPT_HOST}:<b>{cwd}</b>$</label>
-          <input id="term-input" type="text" spellcheck="false" autocapitalize="off" autocorrect="off" placeholder="输入 help 试试，Tab 可补全" aria-label="终端命令输入" />
-        </form>
-      </div>
-      <footer class="term-foot">
-        <span>© {new Date().getFullYear()} {AUTHOR}</span>
-        <span><a href={GITHUB_URL}>GitHub</a> · <a href={url('/rss.xml')}>RSS</a> · <a href={url('/tags/')}>标签</a></span>
-      </footer>
-    </div>
+    )}
     <script type="application/json" id="site-data" set:html={JSON.stringify(siteData)} />
     <script>
-      import '../scripts/terminal.ts';
+      import '../scripts/live.ts';
     </script>
   </body>
 </html>
