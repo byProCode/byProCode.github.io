@@ -1,4 +1,4 @@
-# byProCode 的博客
+# Procode 的博客
 
 基于 [Astro](https://astro.build) 的个人博客，推送到 `main` 后由 GitHub Actions 自动发布到 GitHub Pages。
 
