@@ -3,6 +3,8 @@ name: Deploy to GitHub Pages
 on:
   push:
     branches: [main]
+  schedule:
+    - cron: '17 */6 * * *' # 每 6 小时重建一次，刷新项目列表、语言统计、贡献热力图
   workflow_dispatch:
 
 permissions:
@@ -22,6 +24,8 @@ jobs:
       - uses: withastro/action@v6
         with:
           node-version: 24
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
   deploy:
     needs: build

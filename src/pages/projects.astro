@@ -1,0 +1,24 @@
+---
+import Base from '../layouts/Base.astro';
+import { getGitHub } from '../lib/github';
+import { GITHUB_URL } from '../consts';
+
+const gh = await getGitHub();
+---
+<Base title="项目" description="我在 GitHub 上的公开项目，列表自动同步。" cwd="~/projects" command="ls -lt">
+  <h1 class="muted">total {gh.repos.length} <span class="hide-sm">· 自动同步自 GitHub，按最近更新排序</span></h1>
+  <ul class="cards" style="margin-top:12px">
+    {gh.repos.map((repo) => (
+      <li>
+        <h2><a href={repo.url}>{repo.name}</a></h2>
+        <p>{repo.description || '（还没写简介）'}</p>
+        <div class="meta">
+          {repo.language && <span class="ok">{repo.language}</span>}
+          {repo.stars > 0 && <span>★ {repo.stars}</span>}
+          <span>更新于 <span data-live="ago" data-time={repo.pushedAt}>{repo.pushedAt.slice(0, 10)}</span></span>
+        </div>
+      </li>
+    ))}
+  </ul>
+  {gh.repos.length === 0 && <p class="muted">暂时读不到仓库列表，去 <a href={GITHUB_URL}>GitHub</a> 看。</p>}
+</Base>

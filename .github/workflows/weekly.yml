@@ -1,0 +1,38 @@
+name: Weekly report
+
+on:
+  schedule:
+    - cron: '0 15 * * 0' # 每周日 23:00（马来西亚时间）
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  weekly:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - name: Generate weekly post
+        run: node scripts/weekly.mjs
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Commit and publish
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if [ -z "$(git status --porcelain src/content/blog)" ]; then
+            echo "没有新的周报"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add src/content/blog
+          git commit -m "周报：$(date -u -d '+8 hours' +%G-W%V)"
+          git push
+          # 用 GITHUB_TOKEN 推送不会触发 push 事件，所以手动触发一次部署
+          gh workflow run deploy.yml --ref main

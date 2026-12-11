@@ -6,12 +6,11 @@ import { getPosts } from '../utils';
 const posts = await getPosts();
 const years = [...new Set(posts.map((p) => p.data.date.getFullYear()))];
 ---
-<Base title="归档">
-  <h1 class="page-title">归档</h1>
-  <p class="lead">共 {posts.length} 篇文章。</p>
+<Base title="文章" cwd="~/posts" command="ls -lt">
+  <h1 class="muted">total {posts.length}</h1>
   {years.map((year) => (
-    <section>
-      <p class="section-label">{year}</p>
+    <section style="margin-top:14px">
+      <h2 class="ok">{year}/</h2>
       <PostList posts={posts.filter((p) => p.data.date.getFullYear() === year)} />
     </section>
   ))}

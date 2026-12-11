@@ -1,0 +1,11 @@
+---
+import type { Day } from '../lib/github';
+interface Props { weeks: Day[][] }
+const { weeks } = Astro.props;
+const level = (n: number) => (n === 0 ? 0 : n <= 2 ? 1 : n <= 5 ? 2 : n <= 9 ? 3 : 4);
+---
+<div class="heat-wrap">
+  <div class="heat" role="img" aria-label="过去一年的 GitHub 贡献热力图">
+    {weeks.flatMap((week) => week.map((d) => <i data-l={level(d.count)} title={`${d.date}：${d.count} 次`}></i>))}
+  </div>
+</div>

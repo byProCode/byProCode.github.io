@@ -2,11 +2,13 @@
 import { url, formatDate } from '../utils';
 const { posts } = Astro.props;
 ---
-<ul class="post-list">
+<ul class="ls">
   {posts.map((post: any) => (
     <li>
+      <span class="perm">-rw-r--r--</span>
       <time datetime={post.data.date.toISOString()}>{formatDate(post.data.date)}</time>
-      <a href={url(`/blog/${post.id}/`)}>{post.data.title}{post.data.draft && '（草稿）'}</a>
+      <span><a href={url(`/blog/${post.id}/`)}>{post.data.title}</a>{post.data.draft && <span class="warn"> [草稿]</span>}{post.data.tags.map((t: string) => <span class="tag hide-sm"> #{t}</span>)}</span>
     </li>
   ))}
+  {posts.length === 0 && <li class="muted">（空）</li>}
 </ul>

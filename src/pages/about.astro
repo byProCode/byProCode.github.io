@@ -1,10 +1,16 @@
 ---
 import Base from '../layouts/Base.astro';
+import { DEGREE } from '../data/study';
+import { GITHUB_URL, GITHUB_USER } from '../consts';
+import { url } from '../utils';
 ---
-<Base title="关于">
-  <h1 class="page-title">关于</h1>
-  <div class="prose" style="margin-top:32px">
-    <p>Monash University Malaysia 计算机科学本科生。</p>
-    <p>这个博客用来记录学习过程中的笔记、踩过的坑和一些零散的想法。</p>
+<Base title="关于" command="whoami">
+  <h1 class="ok">procode</h1>
+  <div class="prose" style="margin-top:10px">
+    <p>{DEGREE.school} 计算机科学本科生。</p>
+    <p>这个博客用来记录学习过程中的笔记、踩过的坑和一些零散的想法。页面上的 GitHub 动态、学习进度和每周周报都是自动更新的。</p>
+    <p>
+      <a href={url('/resume/')}>cat resume</a> 看简历，<a href={url('/projects/')}>ls projects</a> 看项目，GitHub 在 <a href={GITHUB_URL}>@{GITHUB_USER}</a>。
+    </p>
   </div>
 </Base>

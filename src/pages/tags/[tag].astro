@@ -15,8 +15,7 @@ export async function getStaticPaths() {
 const { tag } = Astro.params;
 const { posts } = Astro.props;
 ---
-<Base title={`#${tag}`}>
-  <h1 class="page-title">#{tag}</h1>
-  <p class="lead">{posts.length} 篇文章。</p>
+<Base title={`#${tag}`} cwd="~/posts" command={`grep -l "#${tag}" *.md`}>
+  <h1 class="muted">#{tag} · {posts.length} 篇</h1>
   <PostList posts={posts} />
 </Base>
