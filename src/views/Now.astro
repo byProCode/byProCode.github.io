@@ -1,0 +1,60 @@
+---
+import Base from '../layouts/Base.astro';
+import { t, type Lang } from '../i18n';
+import { TERMS } from '../data/study';
+import { LISTENING, READING, PLAYING, type NowItem } from '../data/now';
+import { getGitHub } from '../lib/github';
+
+interface Props { lang: Lang }
+const { lang } = Astro.props;
+const s = t(lang);
+const gh = await getGitHub();
+const today = Date.now();
+const current = TERMS.find((t) => today >= +new Date(t.start) && today <= +new Date(t.end) + 86_400_000) ?? TERMS.find((t) => +new Date(t.start) > today);
+const manual: [string, NowItem[]][] = [[s.listening, LISTENING], [s.reading, READING], [s.playing, PLAYING]];
+---
+<Base lang={lang} path="/now/" title={s.now} description={s.nowDesc}>
+  <h1 class="page-title">{s.now}</h1>
+  <p class="lead">{s.nowLead}</p>
+  <ul class="status">
+    <li><span>{s.time}</span><span data-live="clock">…</span></li>
+    <li><span>{s.term}</span><span data-live="term">…</span></li>
+    <li><span>GitHub</span><span data-live="github">{s.loading}</span></li>
+  </ul>
+
+  {current && (
+    <section class="section">
+      <h2>{s.learning} · {current.name}</h2>
+      <ul class="ls">
+        {current.units.map((u) => <li><span class="code">{u.code}</span><span>{u.name}</span></li>)}
+      </ul>
+    </section>
+  )}
+
+  {gh.repos.length > 0 && (
+    <section class="section">
+      <h2>{s.recentRepos}</h2>
+      <ul class="ls">
+        {gh.repos.slice(0, 3).map((r) => (
+          <li><time data-live="ago" data-time={r.pushedAt}>{r.pushedAt.slice(0, 10)}</time><span><a href={r.url}>{r.name}</a> <span class="tag">{r.language}</span></span></li>
+        ))}
+      </ul>
+    </section>
+  )}
+
+  <section class="section">
+    <h2>{s.feed}</h2>
+    <ul class="ls" data-live="github-feed" data-count="8"><li class="muted">{s.loading}</li></ul>
+  </section>
+
+  {manual.filter(([, items]) => items.length > 0).map(([label, items]) => (
+    <section class="section">
+      <h2>{label}</h2>
+      <ul class="ls">
+        {items.map((item) => (
+          <li><span>{item.url ? <a href={item.url}>{item.title}</a> : item.title}{item.note && <span class="muted"> · {item.note}</span>}</span></li>
+        ))}
+      </ul>
+    </section>
+  ))}
+</Base>

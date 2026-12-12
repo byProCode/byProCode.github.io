@@ -1,4 +1,5 @@
 // 用法：npm run new "文章标题" [文件名]
+// 想加英文版：在 src/content/blog/en/ 下放一个同名文件。没有英文版的文章，英文页面会标明「Chinese only」
 import { existsSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 

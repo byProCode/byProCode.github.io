@@ -1,0 +1,79 @@
+---
+import Base from '../layouts/Base.astro';
+import { t, type Lang } from '../i18n';
+import { DEGREE, TERMS } from '../data/study';
+import { AUTHOR, GITHUB_URL, GITHUB_USER } from '../consts';
+import { getGitHub } from '../lib/github';
+import { getPosts, pick } from '../utils';
+
+interface Props { lang: Lang }
+const { lang } = Astro.props;
+const s = t(lang);
+const gh = await getGitHub();
+const posts = await getPosts(lang);
+const today = Date.now();
+const state = (t: { start: string; end: string }) =>
+  today > +new Date(t.end) + 86_400_000 ? s.done : today >= +new Date(t.start) ? s.doing : s.planned;
+const writing = posts.filter((p) => !p.slug.startsWith('weekly-')).slice(0, 5);
+---
+<Base lang={lang} path="/resume/" title={s.resume} description={s.resumeDesc}>
+  <div class="resume">
+    <h1 class="page-title">{AUTHOR}</h1>
+    <p class="muted" style="margin:6px 0 0">
+      {DEGREE.school} · {DEGREE.name}<br />
+      <a href={GITHUB_URL}>github.com/{GITHUB_USER}</a> · <a href={Astro.site}>{Astro.site?.host}</a>
+    </p>
+    <p class="no-print" style="margin:16px 0 0"><button type="button" class="btn" onclick="window.print()">{s.savePdf}</button> <span class="muted" style="font-size:14px;margin-left:8px">{s.resumeNote}</span></p>
+
+    <section class="section">
+      <h2>{s.education}</h2>
+      <table>
+        <tr><td class="muted">{DEGREE.start.slice(0, 4)} – {DEGREE.end.slice(0, 4)}</td><td><strong>{DEGREE.name}</strong><br />{DEGREE.school} · {DEGREE.major}</td></tr>
+      </table>
+    </section>
+
+    <section class="section">
+      <h2>{s.courses}</h2>
+      <table>
+        {TERMS.flatMap((term) => term.units.map((u) => (
+          <tr><td class="muted">{state(term)}</td><td>{u.code}</td><td>{u.name}</td></tr>
+        )))}
+      </table>
+    </section>
+
+    {gh.languages.length > 0 && (
+      <section class="section">
+        <h2>{s.skills}</h2>
+        <table>
+          {gh.languages.map((l) => (
+            <tr><td>{l.name}</td><td style="width:160px"><span class="level" style={`width:${Math.max(4, l.percent)}%`}></span></td><td class="muted">{l.percent}%</td></tr>
+          ))}
+        </table>
+      </section>
+    )}
+
+    {gh.repos.length > 0 && (
+      <section class="section">
+        <h2>{s.projects}</h2>
+        <ul>
+          {gh.repos.slice(0, 6).map((r) => (
+            <li><a href={r.url}><strong>{r.name}</strong></a>{r.language && <span class="muted"> · {r.language}</span>}{r.description && <><br /><span class="muted">{pick(r.description, lang)}</span></>}</li>
+          ))}
+        </ul>
+      </section>
+    )}
+
+    {writing.length > 0 && (
+      <section class="section">
+        <h2>{s.posts}</h2>
+        <ul>
+          {writing.map((p) => <li><a href={p.href}>{p.data.title}</a></li>)}
+        </ul>
+      </section>
+    )}
+  </div>
+</Base>
+<script>
+  // 首页信箱里的「另存为 PDF」会带着 ?print 过来
+  if (new URLSearchParams(location.search).has('print')) addEventListener('load', () => setTimeout(() => window.print(), 300));
+</script>

@@ -1,6 +1,6 @@
-// 自动周报：根据本周（周一到今天，马来西亚时间）在公开仓库的提交记录生成一篇文章。
+// 自动周报：根据本周（周一到今天，马来西亚时间）在公开仓库的提交记录生成一篇文章，中英文各一份。
 // 由 .github/workflows/weekly.yml 每周日运行；也可以本地跑：GITHUB_TOKEN=$(gh auth token) node scripts/weekly.mjs
-import { writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const USER = 'byProCode';
@@ -57,26 +57,39 @@ const md = (s) => s.replace(/([\\`*_{}\[\]<>|])/g, '\\$1');
 const repos = [...byRepo.entries()].sort((a, b) => b[1].items.length - a[1].items.length);
 const days = new Set([...byRepo.values()].flatMap((r) => r.items.map((i) => ymd(new Date(+new Date(i.date) + TZ)))));
 
-let body = `> 本文由脚本根据 GitHub 公开提交记录自动生成，统计区间 ${ymd(monday)} ~ ${today}。\n\n`;
-body += `这一周共有 **${total}** 次提交，涉及 **${repos.length}** 个仓库，其中 ${days.size} 天有代码产出。\n`;
-for (const [name, repo] of repos) {
-  body += `\n## ${name.split('/')[1]}\n\n`;
-  if (repo.description) body += `${md(repo.description)}\n\n`;
-  body += `[${name}](${repo.url}) · ${repo.items.length} 次提交\n\n`;
-  for (const item of repo.items.slice(0, 20)) body += `- ${md(item.subject)} ([\`${item.sha}\`](${item.url}))\n`;
-  if (repo.items.length > 20) body += `- …… 以及另外 ${repo.items.length - 20} 次提交\n`;
-}
+// 仓库简介写成「English | 中文」时，各取各的
+const about = (text, lang) => { const parts = text.split(' | '); return parts.length < 2 ? text : lang === 'en' ? parts[0] : parts.slice(1).join(' | '); };
+const n = (count, word) => `${count} ${word}${count === 1 ? '' : 's'}`;
+const text = {
+  zh: {
+    title: `周报 · ${isoYear} 年第 ${week} 周`, tag: '周报',
+    description: `本周 ${total} 次提交，涉及 ${repos.length} 个仓库。`,
+    intro: `> 本文由脚本根据 GitHub 公开提交记录自动生成，统计区间 ${ymd(monday)} ~ ${today}。\n\n这一周共有 **${total}** 次提交，涉及 **${repos.length}** 个仓库，其中 ${days.size} 天有代码产出。\n`,
+    commits: (c) => `${c} 次提交`, more: (c) => `…… 以及另外 ${c} 次提交`,
+  },
+  en: {
+    title: `Weekly report · ${isoYear} week ${week}`, tag: 'weekly',
+    description: `${n(total, 'commit')} across ${n(repos.length, 'repo')} this week.`,
+    intro: `> Written by a script from my public GitHub commits, ${ymd(monday)} to ${today}.\n\n**${total}** ${total === 1 ? 'commit' : 'commits'} across **${repos.length}** ${repos.length === 1 ? 'repo' : 'repos'} this week, on ${n(days.size, 'day')}.\n`,
+    commits: (c) => n(c, 'commit'), more: (c) => `…and ${c} more`,
+  },
+};
 
 const slug = `weekly-${isoYear}-w${String(week).padStart(2, '0')}`;
-const front = [
-  '---',
-  `title: "周报 · ${isoYear} 年第 ${week} 周"`,
-  `description: "本周 ${total} 次提交，涉及 ${repos.length} 个仓库。"`,
-  `date: ${today}`,
-  'tags: [周报]',
-  '---',
-  '',
-].join('\n');
-const file = join('src', 'content', 'blog', `${slug}.md`);
-writeFileSync(file, front + '\n' + body);
-console.log(`已生成 ${file}（${total} 次提交）`);
+for (const lang of ['zh', 'en']) {
+  const w = text[lang];
+  let body = w.intro;
+  for (const [name, repo] of repos) {
+    body += `\n## ${name.split('/')[1]}\n\n`;
+    if (repo.description) body += `${md(about(repo.description, lang))}\n\n`;
+    body += `[${name}](${repo.url}) · ${w.commits(repo.items.length)}\n\n`;
+    for (const item of repo.items.slice(0, 20)) body += `- ${md(item.subject)} ([\`${item.sha}\`](${item.url}))\n`;
+    if (repo.items.length > 20) body += `- ${w.more(repo.items.length - 20)}\n`;
+  }
+  const front = `---\ntitle: "${w.title}"\ndescription: "${w.description}"\ndate: ${today}\ntags: [${w.tag}]\n---\n\n`;
+  const dir = join('src', 'content', 'blog', ...(lang === 'en' ? ['en'] : []));
+  mkdirSync(dir, { recursive: true });
+  const file = join(dir, `${slug}.md`);
+  writeFileSync(file, front + body);
+  console.log(`已生成 ${file}（${total} 次提交）`);
+}

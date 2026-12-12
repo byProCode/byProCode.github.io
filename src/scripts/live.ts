@@ -6,6 +6,8 @@ interface SiteData {
 }
 const site: SiteData = JSON.parse(document.getElementById('site-data')!.textContent!);
 const DAY = 86_400_000;
+const zh = document.documentElement.lang !== 'en';
+const tx = (a: string, b: string) => (zh ? a : b);
 // 只有日期没有时间的值，一律按马来西亚时间（UTC+8）当天 0 点理解
 const iso = (t: string) => (/^\d{4}-\d\d-\d\d$/.test(t) ? `${t}T00:00:00+08:00` : t);
 site.degree.start = iso(site.degree.start);
@@ -16,10 +18,11 @@ const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&
 
 function ago(t: string): string {
   const s = Math.max(0, (Date.now() - new Date(iso(t)).getTime()) / 1000);
-  if (s < 60) return '刚刚';
-  if (s < 3600) return `${Math.floor(s / 60)} 分钟前`;
-  if (s < 86400) return `${Math.floor(s / 3600)} 小时前`;
-  return `${Math.floor(s / 86400)} 天前`;
+  const n = (v: number, a: string, b: string) => tx(`${v} ${a}前`, `${v} ${b}${v === 1 ? '' : 's'} ago`);
+  if (s < 60) return tx('刚刚', 'just now');
+  if (s < 3600) return n(Math.floor(s / 60), '分钟', 'minute');
+  if (s < 86400) return n(Math.floor(s / 3600), '小时', 'hour');
+  return n(Math.floor(s / 86400), '天', 'day');
 }
 
 /** 当前学期：第几周、共几周、进度；假期时给出下一个学期 */
@@ -45,34 +48,27 @@ const forcedHour = () => { const q = new URLSearchParams(location.search).get('h
 const realClock = () => new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Kuala_Lumpur', hour12: false, hour: '2-digit', minute: '2-digit' }).format(new Date());
 const klClock = () => { const f = forcedHour(); return f === null ? realClock() : `${String(Math.floor(f)).padStart(2, '0')}:${String(Math.round((f % 1) * 60)).padStart(2, '0')}`; };
 
-/** 吉隆坡今天的日期，给桌上的日历用 */
-function klDate() {
-  const f = (o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Kuala_Lumpur', ...o }).format(new Date());
-  return { day: f({ day: 'numeric' }).replace('日', ''), month: f({ year: 'numeric', month: 'long' }), weekday: f({ weekday: 'long' }) };
-}
-function degree(now = Date.now()) {
-  const a = +new Date(site.degree.start), b = +new Date(site.degree.end);
-  return { p: Math.max(0, Math.min(1, (now - a) / (b - a))), left: Math.max(0, Math.ceil((b - now) / DAY)) };
-}
-
 function describeEvent(e: any): string {
   const repo = e.repo.name.split('/')[1] ?? e.repo.name;
   const p = e.payload ?? {};
   switch (e.type) {
-    case 'PushEvent': return `往 ${repo} 推了代码`;
-    case 'CreateEvent': return p.ref_type === 'repository' ? `新建了仓库 ${repo}` : `在 ${repo} 开了一个${p.ref_type === 'tag' ? '标签' : '分支'}`;
-    case 'PullRequestEvent': return `${p.action === 'opened' ? '发起了' : p.action === 'closed' ? '合并了' : '更新了'} ${repo} 的 PR #${p.number}`;
-    case 'IssuesEvent': return `${p.action === 'opened' ? '新建了' : '更新了'} ${repo} 的 issue`;
-    case 'IssueCommentEvent': return `在 ${repo} 留了评论`;
-    case 'WatchEvent': return `star 了 ${repo}`;
-    case 'ForkEvent': return `fork 了 ${repo}`;
-    case 'ReleaseEvent': return `发布了 ${repo} ${p.release?.tag_name ?? ''}`.trim();
-    case 'PublicEvent': return `公开了 ${repo}`;
-    default: return `在 ${repo} 有了新动作`;
+    case 'PushEvent': return tx(`往 ${repo} 推了代码`, `pushed to ${repo}`);
+    case 'CreateEvent': return p.ref_type === 'repository' ? tx(`新建了仓库 ${repo}`, `created ${repo}`) : tx(`在 ${repo} 开了一个${p.ref_type === 'tag' ? '标签' : '分支'}`, `added a ${p.ref_type} in ${repo}`);
+    case 'PullRequestEvent': {
+      const did = p.action === 'opened' ? ['发起了', 'opened'] : p.action === 'merged' || p.pull_request?.merged ? ['合并了', 'merged'] : p.action === 'closed' ? ['关闭了', 'closed'] : ['更新了', 'updated'];
+      return tx(`${did[0]} ${repo} 的 PR #${p.number}`, `${did[1]} PR #${p.number} in ${repo}`);
+    }
+    case 'IssuesEvent': return tx(`${p.action === 'opened' ? '新建了' : '更新了'} ${repo} 的 issue`, `${p.action === 'opened' ? 'opened' : 'updated'} an issue in ${repo}`);
+    case 'IssueCommentEvent': return tx(`在 ${repo} 留了评论`, `commented in ${repo}`);
+    case 'WatchEvent': return tx(`star 了 ${repo}`, `starred ${repo}`);
+    case 'ForkEvent': return tx(`fork 了 ${repo}`, `forked ${repo}`);
+    case 'ReleaseEvent': return `${tx('发布了', 'released')} ${repo} ${p.release?.tag_name ?? ''}`.trim();
+    case 'PublicEvent': return tx(`公开了 ${repo}`, `open-sourced ${repo}`);
+    default: return tx(`在 ${repo} 有了新动作`, `was active in ${repo}`);
   }
 }
 
-let events: any[] | null = null;
+let events: any[] | null = null, failed = false;
 async function loadEvents(force = false) {
   const key = 'gh-events';
   if (!force) {
@@ -87,7 +83,7 @@ async function loadEvents(force = false) {
     events = await res.json();
     sessionStorage.setItem(key, JSON.stringify({ t: Date.now(), d: events }));
   } catch {
-    /* 读不到（限流或断网）就保留上一次的结果 */
+    failed = true; // 读不到（限流或断网）就保留上一次的结果
   }
 }
 
@@ -95,27 +91,27 @@ function renderLive() {
   const t = term();
   document.querySelectorAll<HTMLElement | SVGElement>('[data-live]').forEach((el) => {
     switch (el.dataset.live) {
-      case 'clock': el.textContent = `${klClock()} 吉隆坡`; break;
-      case 'week': el.textContent = 'week' in t ? `第 ${t.week} 周` : '假期'; break;
+      case 'clock': el.textContent = `${klClock()} ${tx('吉隆坡', 'Kuala Lumpur')}`; break;
+      case 'week': el.textContent = 'week' in t ? tx(`第 ${t.week} 周`, `Week ${t.week}`) : tx('假期', 'On break'); break;
+      case 'time': el.textContent = klClock(); break;
+      case 'week-of': el.textContent = 'week' in t ? tx(`${t.name}，共 ${t.total} 周`, `of ${t.total}, ${t.name}`) : t.next ? tx(`${t.next.days} 天后 ${t.next.name} 开学`, `${t.next.name} starts in ${t.next.days} days`) : ''; break;
+      case 'leaf-day': if (el.dataset.date === new Date(Date.now() + 8 * 3_600_000).toISOString().slice(0, 10)) el.textContent = tx('今天', 'Today'); break;
       case 'term':
-        el.textContent = 'week' in t ? `${t.name} · 第 ${t.week} / ${t.total} 周 · ${Math.floor(t.p! * 100)}%` : t.next ? `假期中 · ${t.next.days} 天后 ${t.next.name} 开学` : '假期中';
+        el.textContent = 'week' in t
+          ? tx(`${t.name} · 第 ${t.week} / ${t.total} 周`, `${t.name} · week ${t.week} of ${t.total}`)
+          : t.next ? tx(`假期中 · ${t.next.days} 天后 ${t.next.name} 开学`, `On break · ${t.next.name} starts in ${t.next.days} days`) : tx('假期中', 'On break');
         break;
-      case 'billboard': el.textContent = 'week' in t ? `WEEK ${t.week}/${t.total}` : 'BREAK'; break;
       case 'github-ago': if (events?.length) el.textContent = ago(events[0].created_at); break;
       case 'github':
         if (events?.length) el.textContent = `${ago(events[0].created_at)} · ${describeEvent(events[0])}`;
-        else if (events) el.textContent = '最近没有公开动态';
+        else if (events) el.textContent = tx('最近没有公开动态', 'Nothing public lately');
+        else if (failed) el.textContent = tx('暂时读不到，过会儿再来', 'Unavailable right now');
         break;
       case 'github-feed':
         if (events?.length) el.innerHTML = events.slice(0, Number(el.dataset.count ?? 8)).map((e) => `<li><time>${ago(e.created_at)}</time><a href="https://github.com/${esc(e.repo.name)}">${esc(describeEvent(e))}</a></li>`).join('');
+        else if (failed) el.innerHTML = `<li class="muted">${tx('暂时读不到，过会儿再来', 'Unavailable right now')}</li>`;
         break;
       case 'ago': el.textContent = ago(el.dataset.time!); break;
-      case 'cal-day': el.textContent = klDate().day; break;
-      case 'cal-month': el.textContent = klDate().month; break;
-      case 'cal-weekday': el.textContent = klDate().weekday; break;
-      case 'term-bar': (el as HTMLElement).style.width = `${'week' in t ? Math.min(100, t.p! * 100) : 0}%`; break;
-      case 'degree-bar': (el as HTMLElement).style.width = `${degree().p * 100}%`; break;
-      case 'degree': el.textContent = `已完成 ${Math.floor(degree().p * 100)}% · 距毕业还有 ${degree().left} 天`; break;
     }
   });
 }
@@ -127,7 +123,9 @@ function phaseOf(h: number) {
 }
 
 function renderScene() {
-  document.documentElement.dataset.phase = phaseOf(klHour());
+  const h = klHour(), el = document.documentElement, sky = h >= 7 && h < 19.2 ? 'day' : 'night';
+  el.dataset.phase = phaseOf(h);
+  if (el.dataset.sky !== sky) el.dataset.sky = sky;
 }
 
 function afterEvents() {
@@ -143,3 +141,6 @@ if (document.querySelector('[data-live^="github"]')) {
   loadEvents().then(afterEvents);
   setInterval(() => { if (!document.hidden) loadEvents(true).then(afterEvents); }, 120_000);
 }
+
+/* ───────── 中英文切换：记住访客上次选的语言 ───────── */
+document.querySelectorAll<HTMLAnchorElement>('a[data-lang]').forEach((a) => a.addEventListener('click', () => { try { localStorage.setItem('lang', a.dataset.lang!); } catch {} }));

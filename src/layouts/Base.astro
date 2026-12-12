@@ -1,14 +1,19 @@
 ---
 import '@fontsource-variable/inter';
 import '../styles/global.css';
-import { SITE_TITLE, SITE_DESCRIPTION, AUTHOR, GITHUB_URL, GITHUB_USER, NAV } from '../consts';
+import { SITE_TITLE, AUTHOR, GITHUB_URL, GITHUB_USER } from '../consts';
 import { DEGREE, TERMS } from '../data/study';
+import { t, type Lang } from '../i18n';
 import { url } from '../utils';
 
-interface Props { title?: string; description?: string; home?: boolean }
-const { title, description = SITE_DESCRIPTION, home = false } = Astro.props;
+/** path：不带语言前缀的站内路径；alt：另一种语言没有这一页时，切换按钮改去哪里 */
+interface Props { lang: Lang; path: string; title?: string; description?: string; home?: boolean; alt?: string }
+const { lang, path, title, home = false, alt } = Astro.props;
+const s = t(lang);
+const description = Astro.props.description ?? s.description;
 const fullTitle = title ? `${title} · ${SITE_TITLE}` : SITE_TITLE;
-const path = Astro.url.pathname;
+const other: Lang = lang === 'zh' ? 'en' : 'zh';
+const switchHref = url(alt ?? path, other);
 const siteData = {
   user: GITHUB_USER,
   degree: { start: DEGREE.start, end: DEGREE.end },
@@ -16,7 +21,7 @@ const siteData = {
 };
 ---
 <!doctype html>
-<html lang="zh-CN">
+<html lang={s.htmlLang}>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -27,9 +32,11 @@ const siteData = {
     <meta property="og:description" content={description} />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content={SITE_TITLE} />
-    <link rel="canonical" href={new URL(path, Astro.site)} />
+    <link rel="canonical" href={new URL(url(path, lang), Astro.site)} />
+    {!alt && <link rel="alternate" hreflang="zh-CN" href={new URL(url(path, 'zh'), Astro.site)} />}
+    {!alt && <link rel="alternate" hreflang="en" href={new URL(url(path, 'en'), Astro.site)} />}
     <link rel="icon" type="image/svg+xml" href={url('/favicon.svg')} />
-    <link rel="alternate" type="application/rss+xml" title={SITE_TITLE} href={url('/rss.xml')} />
+    <link rel="alternate" type="application/rss+xml" title={SITE_TITLE} href={url('/rss.xml', lang)} />
     <script is:inline>
       // 全站配色跟着吉隆坡的时间走：night / dawn / day / dusk。网址加 ?hour=13 可预览其他时段
       (function () {
@@ -37,6 +44,7 @@ const siteData = {
         var d = new Date(Date.now() + 8 * 3600000);
         var h = q !== null && !isNaN(+q) ? ((+q % 24) + 24) % 24 : d.getUTCHours() + d.getUTCMinutes() / 60;
         document.documentElement.dataset.phase = h < 5.5 || h >= 19.7 ? 'night' : h < 7.2 ? 'dawn' : h < 17.8 ? 'day' : 'dusk';
+        document.documentElement.dataset.sky = h >= 7 && h < 19.2 ? 'day' : 'night'; // 画只有白天和夜晚两张
       })();
     </script>
     <slot name="head" />
@@ -47,17 +55,18 @@ const siteData = {
     ) : (
       <div class="page">
         <header class="site-header">
-          <a class="name" href={url('/')}>{SITE_TITLE}</a>
-          <nav aria-label="导航">
-            {NAV.map((item) => (
-              <a href={url(item.href)} aria-current={path.startsWith(url(item.href)) ? 'page' : undefined}>{item.label}</a>
+          <a class="name" href={url('/', lang)}>{SITE_TITLE}</a>
+          <nav aria-label={s.navLabel}>
+            {s.nav.map((item) => (
+              <a href={url(item.href, lang)} aria-current={path.startsWith(item.href) ? 'page' : undefined}>{item.label}</a>
             ))}
+            <a href={switchHref} data-lang={other} title={s.switchTitle}>{s.switchTo}</a>
           </nav>
         </header>
         <main><slot /></main>
         <footer class="site-footer">
           <span>© {new Date().getFullYear()} {AUTHOR}</span>
-          <span><a href={GITHUB_URL}>GitHub</a> · <a href={url('/rss.xml')}>RSS</a> · <a href={url('/tags/')}>标签</a></span>
+          <span><a href={GITHUB_URL}>GitHub</a> · <a href={url('/rss.xml', lang)}>RSS</a> · <a href={url('/tags/', lang)}>{s.tags}</a></span>
         </footer>
       </div>
     )}

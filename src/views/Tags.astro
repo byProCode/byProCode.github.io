@@ -1,0 +1,17 @@
+---
+import Base from '../layouts/Base.astro';
+import { t, type Lang } from '../i18n';
+import { getPosts, url } from '../utils';
+
+interface Props { lang: Lang }
+const { lang } = Astro.props;
+const s = t(lang);
+const posts = await getPosts(lang);
+const tags = [...new Set(posts.flatMap((p) => p.data.tags))];
+---
+<Base lang={lang} path="/tags/" title={s.tags}>
+  <h1 class="page-title">{s.tags}</h1>
+  <ul class="chips" style="margin-top:28px">
+    {tags.map((tag) => <li><a href={url(`/tags/${tag}/`, lang)}>#{tag}</a> <span class="muted">{posts.filter((p) => p.data.tags.includes(tag)).length}</span></li>)}
+  </ul>
+</Base>

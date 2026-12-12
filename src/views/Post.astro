@@ -1,0 +1,31 @@
+---
+import { render } from 'astro:content';
+import Base from '../layouts/Base.astro';
+import { t, type Lang } from '../i18n';
+import { url, formatDate, hasEnglish, type Post } from '../utils';
+
+interface Props { lang: Lang; post: Post; newer?: Post; older?: Post }
+const { lang, post, newer, older } = Astro.props;
+const s = t(lang);
+const { Content } = await render(post.entry);
+const alt = lang === 'zh' && !(await hasEnglish(post.slug)) ? '/archive/' : undefined;
+---
+<Base lang={lang} path={`/blog/${post.slug}/`} alt={alt} title={post.data.title} description={post.data.description}>
+  <article>
+    <header class="post-head">
+      <h1 class="page-title">{post.data.title}</h1>
+      <p>
+        <time datetime={post.data.date.toISOString()}>{formatDate(post.data.date)}</time>
+        {post.data.updated && <span> · {s.updated} {formatDate(post.data.updated)}</span>}
+        {post.data.tags.map((tag) => <span> · <a href={url(`/tags/${tag}/`, lang)}>#{tag}</a></span>)}
+      </p>
+    </header>
+    <div class="prose"><Content /></div>
+  </article>
+  {(older || newer) && (
+    <nav class="post-nav">
+      {older && <a class="prev" href={older.href}>← {older.data.title}</a>}
+      {newer && <a class="next" href={newer.href}>{newer.data.title} →</a>}
+    </nav>
+  )}
+</Base>

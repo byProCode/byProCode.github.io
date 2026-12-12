@@ -1,18 +1,14 @@
 import rss from '@astrojs/rss';
-import { SITE_TITLE, SITE_DESCRIPTION } from '../consts';
-import { getPosts, url } from '../utils';
+import { SITE_TITLE } from '../consts';
+import { t } from '../i18n';
+import { getPosts } from '../utils';
 
 export async function GET(context) {
-  const posts = await getPosts();
+  const posts = (await getPosts('zh')).filter((p) => !p.onlyZh);
   return rss({
     title: SITE_TITLE,
-    description: SITE_DESCRIPTION,
+    description: t('zh').description,
     site: context.site,
-    items: posts.map((post) => ({
-      title: post.data.title,
-      description: post.data.description,
-      pubDate: post.data.date,
-      link: url(`/blog/${post.id}/`),
-    })),
+    items: posts.map((post) => ({ title: post.data.title, description: post.data.description, pubDate: post.data.date, link: post.href })),
   });
 }

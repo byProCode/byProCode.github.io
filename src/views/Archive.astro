@@ -1,0 +1,22 @@
+---
+import Base from '../layouts/Base.astro';
+import { t, type Lang } from '../i18n';
+import PostList from '../components/PostList.astro';
+import { getPosts } from '../utils';
+
+interface Props { lang: Lang }
+const { lang } = Astro.props;
+const s = t(lang);
+const posts = await getPosts(lang);
+const years = [...new Set(posts.map((p) => p.data.date.getFullYear()))];
+---
+<Base lang={lang} path="/archive/" title={s.archive}>
+  <h1 class="page-title">{s.archive}</h1>
+  <p class="lead">{s.archiveLead(posts.length)}</p>
+  {years.map((year) => (
+    <section class="section">
+      <h2>{year}</h2>
+      <PostList lang={lang} posts={posts.filter((p) => p.data.date.getFullYear() === year)} />
+    </section>
+  ))}
+</Base>

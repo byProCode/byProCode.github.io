@@ -1,13 +1,16 @@
 ---
-import { url, formatDate } from '../utils';
-const { posts } = Astro.props;
+import { t, type Lang } from '../i18n';
+import { formatDate, type Post } from '../utils';
+interface Props { posts: Post[]; lang: Lang }
+const { posts, lang } = Astro.props;
+const s = t(lang);
 ---
 <ul class="ls">
-  {posts.map((post: any) => (
+  {posts.map((post) => (
     <li>
       <time datetime={post.data.date.toISOString()}>{formatDate(post.data.date)}</time>
-      <span><a href={url(`/blog/${post.id}/`)}>{post.data.title}</a>{post.data.draft && <span class="muted">（草稿）</span>}{post.data.tags.map((t: string) => <span class="tag">#{t}</span>)}</span>
+      <span><a href={post.href}>{post.data.title}</a>{post.data.draft && <span class="muted">{s.draft}</span>}{post.onlyZh && <span class="tag">{s.onlyZh}</span>}{post.data.tags.map((tag) => <span class="tag">#{tag}</span>)}</span>
     </li>
   ))}
-  {posts.length === 0 && <li class="muted">还没有文章</li>}
+  {posts.length === 0 && <li class="muted">{s.noPosts}</li>}
 </ul>

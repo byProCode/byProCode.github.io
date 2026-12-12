@@ -22,7 +22,7 @@ tags: [周报]
 
 ## edmoodle-bot
 
-Self-hosted Telegram bot for Monash students: Ed, Moodle, OnTrack & exam pushes, deadlines, grades/WAM (read-only) \| 自托管的 Monash 学习助手 Telegram 机器人：Ed、Moodle、OnTrack、考试推送，截止提醒，成绩与 WAM 估算（只读）
+自托管的 Monash 学习助手 Telegram 机器人：Ed、Moodle、OnTrack、考试推送，截止提醒，成绩与 WAM 估算（只读）
 
 [byProCode/edmoodle-bot](https://github.com/byProCode/edmoodle-bot) · 4 次提交
 

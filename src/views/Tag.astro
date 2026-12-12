@@ -1,0 +1,13 @@
+---
+import Base from '../layouts/Base.astro';
+import PostList from '../components/PostList.astro';
+import { t, type Lang } from '../i18n';
+import type { Post } from '../utils';
+interface Props { lang: Lang; tag: string; posts: Post[] }
+const { lang, tag, posts } = Astro.props;
+---
+<Base lang={lang} path={`/tags/${tag}/`} alt="/tags/" title={`#${tag}`}>
+  <h1 class="page-title">#{tag}</h1>
+  <p class="lead">{t(lang).nPosts(posts.length)}</p>
+  <PostList lang={lang} posts={posts} />
+</Base>

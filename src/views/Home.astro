@@ -1,0 +1,185 @@
+---
+import Base from '../layouts/Base.astro';
+import '../styles/tree.css';
+import { SITE_TITLE, AUTHOR, GITHUB_URL, GITHUB_USER } from '../consts';
+import { DEGREE, TERMS } from '../data/study';
+import { LISTENING, READING, PLAYING, type NowItem } from '../data/now';
+import { t, type Lang } from '../i18n';
+import { getPosts, pick, shortDate, url } from '../utils';
+import { getGitHub } from '../lib/github';
+import { crownLeaves, treeLeaves } from '../scripts/tree/leaves';
+
+interface Props { lang: Lang }
+const { lang } = Astro.props;
+const s = t(lang);
+const zh = lang === 'zh';
+const other: Lang = zh ? 'en' : 'zh';
+
+const posts = await getPosts(lang);
+const tags = [...new Set(posts.filter((p) => !p.onlyZh).flatMap((p) => p.data.tags))];
+const gh = await getGitHub();
+
+const now = Date.now();
+const term = TERMS.find((x) => now <= +new Date(`${x.end}T23:59:59+08:00`)) ?? TERMS[TERMS.length - 1];
+const units = term.units.slice(0, 4);
+const MOONS = [[498, 452], [874, 208], [932, 530], [600, 650]]; // 画里四颗卫星下方的位置
+const unitName = (u: (typeof units)[number]) => u[lang] ?? u.name ?? '';
+
+// 有提交的每一天是一片叶子
+const today = new Date(now + 8 * 3600_000).toISOString().slice(0, 10);
+const days = (gh.contributions?.weeks ?? []).flat().filter((d) => d.date <= today && d.count > 0);
+const label = (date: string) => shortDate(date, lang);
+const crown = crownLeaves(days), onTree = treeLeaves(days);
+const manual = ([[s.listening, LISTENING], [s.reading, READING], [s.playing, PLAYING]] as [string, NowItem[]][]).filter(([, items]) => items.length);
+
+const art = (name: string) => url(`/art/${name}`);
+const jsonLd = {
+  '@context': 'https://schema.org', '@type': 'Person', name: AUTHOR, url: Astro.site, sameAs: [GITHUB_URL], description: s.description,
+  alumniOf: { '@type': 'CollegeOrUniversity', name: DEGREE.school }, knowsAbout: gh.languages.map((l) => l.name),
+};
+// 画里每样东西的轮廓，坐标和画一致（1440×860）
+const shapes: Record<string, string> = {
+  github: '412,300 424,190 490,112 620,70 740,56 900,86 1010,140 1062,250 1056,365 1030,446 946,446 942,378 864,318 800,328 740,300 640,322 612,352 596,396 572,470 500,468 420,424',
+  projects: '774,378 864,316 950,378 950,470 944,632 910,632 908,470 774,470',
+  about: '570,484 576,392 604,380 684,436 698,470 698,490 690,562 606,490',
+  resume: '694,516 766,512 770,570 694,572',
+  writing: '790,576 892,576 894,644 790,644',
+  now: '486,562 560,540 584,542 634,540 648,634 638,644 486,660',
+};
+---
+<Base home lang={lang} path="/">
+  <script type="application/ld+json" slot="head" set:html={JSON.stringify(jsonLd)} />
+  <script is:inline slot="head">
+    // 上次选过英文的访客，从网站外面进来时直接去英文版
+    try { if (document.documentElement.lang === 'zh-CN' && localStorage.getItem('lang') === 'en' && document.referrer.indexOf(location.origin) !== 0) location.replace('/en/' + location.search + location.hash); } catch (e) {}
+  </script>
+
+  <div class="world" id="world" data-view="home">
+    <div class="stage" id="stage">
+      <img class="pic" id="pic" alt={zh ? '油画：山坡上一棵金色的大树，树上有树屋和望远镜，树干上钉着信箱，树根堆着书，树下有人在看书。' : 'A painting: a golden tree on a hill, with a treehouse, a telescope, a mailbox on the trunk, books at its roots and someone reading beneath it.'} width="1440" height="860" data-art={art('')} />
+      <script is:inline>
+        (function () {
+          var p = document.getElementById('pic'), h = location.hash.slice(1), sky = document.documentElement.dataset.sky;
+          var big = Math.max(innerWidth, innerHeight * 1.674) * devicePixelRatio > 1700 ? '@2x' : '';
+          var name = /^(writing|projects|about|github|resume)$/.test(h) ? h : (h === 'now' ? 'now-' : 'home-') + sky;
+          p.src = p.dataset.art + name + big + '.webp';
+        })();
+      </script>
+      <noscript><img class="pic" src={art('home-day.webp')} alt="" /></noscript>
+
+      <div class="fx fx-home" aria-hidden="true">
+        {onTree.map((l) => <img class="leaf" src={art('leaf.webp')} alt="" style={`left:${l.x}px;top:${l.y}px;width:${l.w}px;rotate:${l.r}deg`} />)}
+        <i class="fire small"></i>
+        {Array.from({ length: 9 }, (_, i) => <img class="fall" src={art('leaf.webp')} alt="" style={`--i:${i};left:${[430, 520, 610, 700, 790, 880, 960, 1010, 560][i]}px;top:${[330, 400, 300, 350, 320, 360, 420, 340, 440][i]}px`} />)}
+      </div>
+      <div class="fx fx-github" aria-hidden="true">
+        {crown.map((l) => <img class="leaf" src={art('leaf.webp')} alt="" style={`left:${l.x}px;top:${l.y}px;width:${l.w}px;rotate:${l.r}deg`} />)}
+      </div>
+      <div class="fx fx-now" aria-hidden="true"><i class="fire big"></i>{Array.from({ length: 12 }, (_, i) => <b class="ember" style={`--i:${i};left:${930 + ((i * 53) % 160)}px`}></b>)}</div>
+
+      <!-- 指到某个词或某样东西时，其他地方暗下来 -->
+      <svg class="hits" id="hits" viewBox="0 0 1440 860" aria-hidden="true">
+        <defs>
+          <filter id="soft" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="9" /></filter>
+          {Object.entries(shapes).map(([k, p]) => <mask id={`m-${k}`}><rect width="1440" height="860" fill="#fff" /><polygon points={p} fill="#000" stroke="#000" stroke-width="12" filter="url(#soft)" /></mask>)}
+        </defs>
+        {Object.keys(shapes).map((k) => <rect class="dim" data-for={k} width="1440" height="860" mask={`url(#m-${k})`} />)}
+        {Object.entries(shapes).map(([k, p]) => <polygon class="hit" data-open={k} points={p} />)}
+      </svg>
+      <canvas id="veil" aria-hidden="true"></canvas>
+    </div>
+
+    <header class="top">
+      <span class="name">{SITE_TITLE}</span>
+      <button type="button" class="back" id="back">{s.back}</button>
+      <nav aria-label={s.navLabel}>
+        {s.nav.map((item) => <a class:list={[item.href !== '/about/' && 'wide']} href={url(item.href, lang)}>{item.label}</a>)}
+        <button type="button" id="sound" data-on={s.soundOn} data-off={s.soundOff}>{s.soundOn}</button>
+        <a href={url('/', other)} data-lang={other} title={s.switchTitle} id="switch">{s.switchTo}</a>
+      </nav>
+    </header>
+
+    <main class="intro" id="intro">
+      <h1>{s.hi}</h1>
+      {zh ? (
+        <p>
+          在 <a class="k" data-open="about" href="#about">Monash</a> 学计算机，擅长拉着 AI 一起干活。<br />
+          平时<a class="k" data-open="writing" href="#writing">写点东西</a>，做点<a class="k" data-open="projects" href="#projects">小项目</a>，代码都在 <a class="k" data-open="github" href="#github">GitHub</a>。<br />
+          也可以看看我<a class="k" data-open="now" href="#now">最近在忙什么</a>，或者直接看<a class="k" data-open="resume" href="#resume">简历</a>。
+        </p>
+      ) : (
+        <p>
+          I study computer science at <a class="k" data-open="about" href="#about">Monash</a>, and I’m good at getting AI to do real work with me.{' '}<br />
+          I <a class="k" data-open="writing" href="#writing">write things down</a>, build <a class="k" data-open="projects" href="#projects">small projects</a>, and keep the code on <a class="k" data-open="github" href="#github">GitHub</a>.{' '}<br />
+          See <a class="k" data-open="now" href="#now">what I’m up to</a> lately, or go straight to my <a class="k" data-open="resume" href="#resume">résumé</a>.
+        </p>
+      )}
+    </main>
+
+    <div class="layer" id="layer">
+      <section class="scene paper s-writing" data-scene="writing" aria-label={s.sceneWriting} hidden>
+        <div class="left">
+          <h2>{s.sceneWriting}</h2>
+          <p>{s.writingLead(posts.length)}</p>
+          {tags.length > 0 && <p class="tags"><span>{s.byTag}</span>{tags.slice(0, 8).map((x) => <a href={url(`/tags/${x}/`, lang)}>{x}</a>)}</p>}
+        </div>
+        <div class="right">
+          {posts.slice(0, 4).map((p) => (
+            <a class="e" href={p.href}><time>{shortDate(p.data.date, lang)}</time><b>{p.data.title}</b><span>{p.data.description}{p.onlyZh && ` · ${s.onlyZh}`}</span></a>
+          ))}
+          <a class="more" href={url('/archive/', lang)}>{s.allPosts(posts.length)}</a>
+        </div>
+      </section>
+
+      <section class="scene paper s-projects" data-scene="projects" aria-label={s.sceneProjects} hidden>
+        <h2>{s.sceneProjects}</h2>
+        <p class="m">{s.projectsLead}</p>
+        {gh.repos.slice(0, 3).map((r) => (
+          <a class="e" href={r.url}><time>{r.language}</time><b>{r.name}</b><span>{pick(r.description, lang) || s.noDescription}</span></a>
+        ))}
+        <a class="more" href={url('/projects/', lang)}>{s.allProjects(gh.repos.length)}</a>
+      </section>
+
+      <section class="scene s-about" data-scene="about" aria-label="Monash" hidden>
+        <div class="left"><h2>Monash</h2><p>{DEGREE.school}<br />{s.degree}<br /><span class="m">{s.major} {DEGREE.major}</span></p></div>
+        <div class="right"><h2 data-live="week">…</h2><p><span data-live="week-of">{term.name}</span><br /><span class="m">{s.moons(term.units.length)}</span></p></div>
+        <ul>{units.map((u, i) => <li style={`left:${MOONS[i][0]}px;top:${MOONS[i][1]}px`}><b>{u.code}</b><span>{unitName(u)}</span></li>)}</ul>
+      </section>
+
+      <section class="scene s-github" data-scene="github" aria-label="GitHub" hidden>
+        <div class="left">
+          <h2>{days.length ? s.leaves(days.length) : 'GitHub'}</h2>
+          <p>{days.length ? s.leavesLead(gh.contributions!.total, days.length) : s.noLeaves}</p>
+          <p><a href={GITHUB_URL}>{s.seeGithub}</a></p>
+        </div>
+        <ul>{crown.map((l) => <li class:list={[l.show && 'show', l.flip && 'flip']} style={`left:${l.x}px;top:${l.y}px;--w:${l.w}px`} tabindex="0"><span><b data-live="leaf-day" data-date={l.date}>{label(l.date)}</b>{s.times(l.count)}</span></li>)}</ul>
+      </section>
+
+      <section class="scene s-now" data-scene="now" aria-label={s.now} hidden>
+        <h2 data-live="time">--:--</h2>
+        <p class="m">{s.nowHere}</p>
+        <dl>
+          <dt>{s.learning}</dt><dd>{term.units.map((u) => unitName(u) || u.code).join(zh ? '、' : ', ')}<br /><span data-live="term">{term.name}</span></dd>
+          <dt>{s.making}</dt><dd>{gh.repos[0] && <><a href={gh.repos[0].url}>{gh.repos[0].name}</a><br /></>}<span data-live="github">{s.loading}</span></dd>
+          {posts[0] && <><dt>{s.writing}</dt><dd><a href={posts[0].href}>{posts[0].data.title}</a></dd></>}
+          {manual.map(([name, items]) => <><dt>{name}</dt><dd>{items.map((x) => x.title).join(zh ? '、' : ', ')}</dd></>)}
+        </dl>
+      </section>
+
+      <section class="scene paper s-resume" data-scene="resume" aria-label={s.resume} hidden>
+        <h2>{AUTHOR}</h2>
+        <p class="m">{s.student} · <a href={GITHUB_URL}>github.com/{GITHUB_USER}</a></p>
+        <h3>{s.education}</h3>
+        <p><b>{DEGREE.school}</b><br />{DEGREE.name}{zh ? '，' : ', '}{DEGREE.start.slice(0, 4)} – {DEGREE.end.slice(0, 4)}<br />{s.major} {DEGREE.major}</p>
+        <h3>{s.taking}</h3>
+        <div class="c">{term.units.slice(0, 5).map((u) => <><b>{u.code}</b><span>{u.name}</span></>)}</div>
+        <h3>{s.projects}</h3>
+        {gh.repos.slice(0, 2).map((r) => <p class="proj"><b><a href={r.url}>{r.name}</a></b> {r.language}<br /><span class="clip">{pick(r.description, lang) || s.noDescription}</span></p>)}
+        <p class="act"><a class="pdf" href={`${url('/resume/', lang)}?print`}>{s.savePdf}</a><a href={url('/resume/', lang)}>{s.fullResume}</a></p>
+      </section>
+    </div>
+  </div>
+  <script>
+    import '../scripts/tree/main.ts';
+  </script>
+</Base>

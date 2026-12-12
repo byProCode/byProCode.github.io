@@ -1,0 +1,29 @@
+---
+import Base from '../layouts/Base.astro';
+import { t, type Lang } from '../i18n';
+import { DEGREE } from '../data/study';
+import { GITHUB_URL, GITHUB_USER } from '../consts';
+import { url } from '../utils';
+
+interface Props { lang: Lang }
+const { lang } = Astro.props;
+const s = t(lang);
+---
+<Base lang={lang} path="/about/" title={s.about}>
+  <h1 class="page-title">{s.about}</h1>
+  <div class="prose" style="margin-top:28px">
+    {lang === 'zh' ? (
+      <>
+        <p>我在 {DEGREE.school} 读计算机科学，从零开始学的编程，平时习惯拉着 AI 一起干活。</p>
+        <p>首页那棵树就是这个博客：树根的书是文章，树屋里是项目，望远镜看到的是这学期的课，树干上的信箱装着简历，树下的火堆旁是我最近在忙的事。我往 GitHub 交过代码的每一天，树上都有一片亮叶子。白天去是白天，晚上去是晚上，跟着吉隆坡的时间走。</p>
+        <p>想看我做过什么，去<a href={url('/projects/')}>项目</a>和<a href={url('/resume/')}>简历</a>；GitHub 在 <a href={GITHUB_URL}>@{GITHUB_USER}</a>。</p>
+      </>
+    ) : (
+      <>
+        <p>I study computer science at {DEGREE.school}. I started programming from zero, and I like having AI work alongside me.</p>
+        <p>The tree on the home page is the blog. The books at its roots are my posts, the treehouse holds my projects, the telescope shows this term’s units, the mailbox on the trunk keeps my résumé, and what I’m busy with is by the campfire. Every day I commit code to GitHub, the tree has a bright leaf for it. It’s day or night there depending on the time in Kuala Lumpur.</p>
+        <p>To see what I’ve made, try <a href={url('/projects/', lang)}>projects</a> and my <a href={url('/resume/', lang)}>résumé</a>. I’m <a href={GITHUB_URL}>@{GITHUB_USER}</a> on GitHub.</p>
+      </>
+    )}
+  </div>
+</Base>

@@ -98,6 +98,6 @@ h1, h2, h3 { margin: 0; font-weight: 600; }
   body { background: #fff; color: #000; font-size: 11pt; }
   .site-header, .site-footer, .no-print { display: none !important; }
   .muted, .section > h2 { color: #444; }
-  .resume .level { background: #000; }
+  .resume .level { background: #000; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
   .ls li, .cards li { border-color: #ccc; }
 }
