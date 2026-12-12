@@ -1,4 +1,4 @@
-// 页面上所有会自己更新的东西：时钟、学期周数、GitHub 动态，以及首页那幅「窗外」。
+// 页面上所有会自己更新的东西：时钟、日历、学期周数、学位进度、GitHub 动态。
 interface SiteData {
   user: string;
   degree: { start: string; end: string };
@@ -44,6 +44,16 @@ function klHour(): number {
 const forcedHour = () => { const q = new URLSearchParams(location.search).get('hour'); return q !== null && !Number.isNaN(Number(q)) ? ((Number(q) % 24) + 24) % 24 : null; };
 const realClock = () => new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Kuala_Lumpur', hour12: false, hour: '2-digit', minute: '2-digit' }).format(new Date());
 const klClock = () => { const f = forcedHour(); return f === null ? realClock() : `${String(Math.floor(f)).padStart(2, '0')}:${String(Math.round((f % 1) * 60)).padStart(2, '0')}`; };
+
+/** 吉隆坡今天的日期，给桌上的日历用 */
+function klDate() {
+  const f = (o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Kuala_Lumpur', ...o }).format(new Date());
+  return { day: f({ day: 'numeric' }).replace('日', ''), month: f({ year: 'numeric', month: 'long' }), weekday: f({ weekday: 'long' }) };
+}
+function degree(now = Date.now()) {
+  const a = +new Date(site.degree.start), b = +new Date(site.degree.end);
+  return { p: Math.max(0, Math.min(1, (now - a) / (b - a))), left: Math.max(0, Math.ceil((b - now) / DAY)) };
+}
 
 function describeEvent(e: any): string {
   const repo = e.repo.name.split('/')[1] ?? e.repo.name;
@@ -100,6 +110,12 @@ function renderLive() {
         if (events?.length) el.innerHTML = events.slice(0, Number(el.dataset.count ?? 8)).map((e) => `<li><time>${ago(e.created_at)}</time><a href="https://github.com/${esc(e.repo.name)}">${esc(describeEvent(e))}</a></li>`).join('');
         break;
       case 'ago': el.textContent = ago(el.dataset.time!); break;
+      case 'cal-day': el.textContent = klDate().day; break;
+      case 'cal-month': el.textContent = klDate().month; break;
+      case 'cal-weekday': el.textContent = klDate().weekday; break;
+      case 'term-bar': (el as HTMLElement).style.width = `${'week' in t ? Math.min(100, t.p! * 100) : 0}%`; break;
+      case 'degree-bar': (el as HTMLElement).style.width = `${degree().p * 100}%`; break;
+      case 'degree': el.textContent = `已完成 ${Math.floor(degree().p * 100)}% · 距毕业还有 ${degree().left} 天`; break;
     }
   });
 }
@@ -109,40 +125,9 @@ function renderLive() {
 function phaseOf(h: number) {
   return h < 5.5 || h >= 19.7 ? 'night' : h < 7.2 ? 'dawn' : h < 17.8 ? 'day' : 'dusk';
 }
-function periodOf(h: number) {
-  return h < 5 ? '凌晨' : h < 8 ? '清晨' : h < 11 ? '上午' : h < 13 ? '中午' : h < 17 ? '下午' : h < 19 ? '傍晚' : h < 23 ? '晚上' : '深夜';
-}
-
-const orb = document.getElementById('orb');
-const heroLine = document.getElementById('hero-line');
 
 function renderScene() {
-  const h = klHour();
-  document.documentElement.dataset.phase = phaseOf(h);
-
-  if (orb) {
-    // 太阳 7→19 点、月亮 19→次日 7 点，各自从左到右在天上划一道弧
-    const sun = h >= 7 && h < 19;
-    const f = sun ? (h - 7) / 12 : ((h + 24 - 19) % 24) / 12;
-    orb.style.left = `${44 + f * 46}%`; // 只在右半边走，不压到左边的文字
-    orb.style.top = `${50 - Math.sin(Math.PI * f) * 34}%`;
-    orb.dataset.kind = sun ? 'sun' : 'moon';
-  }
-
-  if (heroLine) {
-    const weekday = new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Kuala_Lumpur', weekday: 'long' }).format(new Date());
-    const t = term();
-    const lines = [
-      `吉隆坡，${periodOf(h)} ${klClock()}。`,
-      'week' in t ? `<a href="now/">第 ${t.week} 周</a>的${weekday}。` : `假期里的${weekday}。`,
-    ];
-    if (events?.length) {
-      const e = events[0];
-      lines.push(`${ago(e.created_at)}，我<a href="https://github.com/${esc(e.repo.name)}">${esc(describeEvent(e))}</a>。`);
-    }
-    heroLine.innerHTML = lines.map((l) => `<span>${l}</span>`).join('');
-  }
-
+  document.documentElement.dataset.phase = phaseOf(klHour());
 }
 
 function afterEvents() {
@@ -154,7 +139,7 @@ renderLive();
 renderScene();
 setInterval(renderLive, 20_000);
 setInterval(renderScene, 20_000);
-if (heroLine || document.querySelector('[data-live^="github"]')) {
+if (document.querySelector('[data-live^="github"]')) {
   loadEvents().then(afterEvents);
   setInterval(() => { if (!document.hidden) loadEvents(true).then(afterEvents); }, 120_000);
 }

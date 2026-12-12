@@ -1,30 +1,39 @@
 ---
 import Base from '../layouts/Base.astro';
+import '../styles/street.css';
 import { SITE_TITLE, SITE_DESCRIPTION, AUTHOR, GITHUB_URL, NAV } from '../consts';
-import { DEGREE } from '../data/study';
+import { DEGREE, TERMS } from '../data/study';
 import { getPosts, url, formatDate } from '../utils';
 import { getGitHub } from '../lib/github';
+import { COVERS, LIGHTS } from '../scripts/street/scenes';
 
 const posts = await getPosts();
 const gh = await getGitHub();
+const now = Date.now();
+const term = TERMS.find((t) => now <= +new Date(`${t.end}T23:59:59+08:00`)) ?? TERMS[TERMS.length - 1];
 
-// 过去十二个月，每个月一重山：days 是每天的提交数，posts 是写了文章的日子
-const today = new Date(Date.now() + 8 * 3600_000).toISOString().slice(0, 10);
-const counts = new Map((gh.contributions?.weeks ?? []).flat().map((d) => [d.date, d.count]));
-const postDates = posts.map((p) => formatDate(p.data.date));
-const [ty, tm] = today.split('-').map(Number);
-const months = Array.from({ length: 12 }, (_, i) => {
-  const first = new Date(Date.UTC(ty, tm - 1 - (11 - i), 1));
-  const y = first.getUTCFullYear(), m = first.getUTCMonth();
-  const key = `${y}-${String(m + 1).padStart(2, '0')}`;
-  const len = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
-  const days = Array.from({ length: len }, (_, d) => counts.get(`${key}-${String(d + 1).padStart(2, '0')}`) ?? 0);
-  const written = postDates.filter((p) => p.startsWith(key));
-  const total = days.reduce((a, b) => a + b, 0), active = days.filter(Boolean).length;
-  const parts = [`${y} 年 ${m + 1} 月`, active ? `${active} 天动笔，${total} 次提交` : '雾里，很安静'];
-  if (written.length) parts.push(`${written.length} 篇文章`);
-  return { caption: parts.join('　'), days, posts: [...new Set(written.map((p) => Number(p.slice(8)) - 1))] };
-});
+// 灯串：过去 36 天，每天的提交数（最后一盏是今天）
+const today = new Date(now + 8 * 3600_000).toISOString().slice(0, 10);
+const allDays = (gh.contributions?.weeks ?? []).flat().filter((d) => d.date <= today);
+const days = allDays.slice(-LIGHTS).map((d) => d.count);
+while (days.length < LIGHTS) days.unshift(0);
+const lit = days.filter(Boolean).length;
+
+// 书店桌上立着最新的几本
+const onTable = posts.slice(0, COVERS.length);
+const tags = [...new Set(posts.flatMap((p) => p.data.tags))].slice(0, 4);
+
+// 街上的六处：便签里的词、画里的位置（画的坐标是 1400×860）、说明卡
+const places = [
+  { key: 'about', name: '教室', what: 'Monash', href: url('/about/'), go: '关于我', spot: '363,333 440,353 440,552 363,583', pin: [372, 296], card: [456, 376] },
+  { key: 'writing', name: '书店', what: '文章', href: url('/archive/'), go: '走进书店', spot: '0,240 148,278 148,670 0,730', pin: [22, 204], card: [170, 388] },
+  { key: 'projects', name: '工坊', what: '项目', href: url('/projects/'), go: '看全部项目', spot: '266,308 363,333 363,583 266,622', pin: [226, 262], card: [378, 392] },
+  { key: 'github', name: '灯串', what: 'GitHub', href: GITHUB_URL, go: '去 GitHub', spot: '40,238 370,268 700,274 1030,258 1360,218 1360,262 1030,300 700,316 370,310 40,282', pin: [560, 228], card: [550, 330] },
+  { key: 'now', name: '夜宵档', what: '此刻', href: url('/now/'), go: '看我在做什么', spot: '905,415 1362,415 1362,790 905,790', pin: [1150, 372], card: [588, 520] },
+  { key: 'resume', name: '邮筒', what: '简历', href: url('/resume/'), go: '取出简历', spot: '996,612 1056,612 1056,750 996,750', pin: [1066, 648], card: [676, 600] },
+];
+const order = ['github', 'now', 'about', 'projects', 'writing', 'resume']; // 热区叠放顺序：后面的在上面
+const P = Object.fromEntries(places.map((p) => [p.key, p]));
 
 const jsonLd = {
   '@context': 'https://schema.org',
@@ -39,31 +48,92 @@ const jsonLd = {
 ---
 <Base home>
   <script type="application/ld+json" slot="head" set:html={JSON.stringify(jsonLd)} />
-  <div class="scroll">
-    <div class="orb" id="orb" aria-hidden="true"></div>
-    <canvas id="shan" aria-label="十二重山：过去十二个月，一个月一重，山势是那个月写下的代码"></canvas>
 
-    <header class="scroll-head">
+  <div class="street" id="street" data-view="street">
+    <!-- 画：先是街，走进书店后换成书店 -->
+    <div class="pan" id="pan">
+      <div class="sizer" id="sizer">
+        <div class="scene" id="scene">
+          <canvas id="canvas" width="1400" height="860" role="img" aria-label="一幅画：雨后的夜街。街上的书店、工坊、教室、夜宵档、邮筒和头顶的灯串，分别是这个博客的文章、项目、学业、此刻、简历和 GitHub。"></canvas>
+
+          <svg class="spots" viewBox="0 0 1400 860" aria-hidden="true">
+            {order.map((k) => <polygon points={P[k].spot} data-open={k} />)}
+          </svg>
+          <div class="pins" aria-hidden="true">
+            {places.map((p) => <span class="pin" data-open={p.key} style={`left:${p.pin[0]}px;top:${p.pin[1]}px`}><i></i>{p.name} · {p.what}</span>)}
+          </div>
+
+          <!-- 书店里：桌上立着的书就是文章 -->
+          <div class="shop" data-shop="writing">
+            {onTable.map((p, i) => (
+              <a class="book" href={url(`/blog/${p.id}/`)} style={`left:${COVERS[i][0] - 88}px;top:${COVERS[i][1] - 118}px;rotate:${COVERS[i][2]}rad`}>
+                <small>{p.data.tags[0] ?? '文章'} · {formatDate(p.data.date).slice(5)}</small>
+                <b>{p.data.title}</b>
+                <i>{p.data.description ?? '点开读全文'}</i>
+              </a>
+            ))}
+            <a class="shelf" href={url('/archive/')}><span>架子上是全部 {posts.length} 篇{tags.length > 0 && `，按标签摆：${tags.map((t) => `#${t}`).join('　')}`}</span></a>
+            <p class="board"><b>每周日上新</b>周报会自己写好<br />摆到桌上</p>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <header class="street-head">
       <span class="name">{SITE_TITLE}</span>
       <nav aria-label="导航">
         {NAV.map((item) => <a href={url(item.href)}>{item.label}</a>)}
-        <button type="button" id="sound-btn" aria-pressed="false" title="划过山可以拨出声音">声 · 关</button>
+        <button type="button" id="sound-btn" aria-pressed="true" title="落笔和进店的声音">声音 开</button>
       </nav>
     </header>
 
-    <main class="verse">
-      <h1 id="hero-line">你好，我是 Procode。</h1>
-      <p class="sub">在 {DEGREE.school} 读计算机科学。</p>
+    <!-- 街上：写在天上的自我介绍。每个上了色的词，对应画里的一处 -->
+    <main class="intro" id="intro">
+      <h1>你好，我是 Procode。</h1>
+      <p>
+        我在 <a class="k" data-open="about" href={P.about.href}>Monash</a> 读计算机科学，从零开始学写代码。学到的东西我会<span class="nw"><a class="k" data-open="writing" href="#writing">写下来</a>，</span>动手做的放在<span class="nw"><a class="k" data-open="projects" href={P.projects.href}>项目</a>里。</span>
+        头顶每一盏灯，是我往 <a class="k" data-open="github" href={P.github.href}>GitHub</a> 提交代码的一天。<a class="k" data-open="now" href={P.now.href}>此刻</a>我在夜宵档，<a class="k" data-open="resume" href={P.resume.href}>简历</a>在邮筒里。
+      </p>
     </main>
 
-    <div class="side" aria-hidden="true">
-      <p class="inscription">十二重山　一月一重　山势即所作</p>
-      <span class="seal">程序<br />之山</span>
+    <!-- 指到某一处时出现的说明卡 -->
+    <div class="cards" id="cards">
+      <a class="card" data-key="about" href={P.about.href}>
+        <small>教室 · Monash</small><h2>{DEGREE.name}</h2>
+        <p>{DEGREE.school}，方向 {DEGREE.major}。</p><p data-live="term">学期进度</p><em>{P.about.go}</em>
+      </a>
+      <a class="card" data-key="writing" href="#writing">
+        <small>书店 · 文章</small><h2>架子上有 {posts.length} 本</h2>
+        <ul>{posts.slice(0, 3).map((p) => <li><span>{p.data.title}</span><time>{formatDate(p.data.date).slice(5)}</time></li>)}</ul><em>{P.writing.go}</em>
+      </a>
+      <a class="card" data-key="projects" href={P.projects.href}>
+        <small>工坊 · 项目</small><h2>台子上有 {gh.repos.length} 件</h2>
+        <ul>{gh.repos.slice(0, 3).map((r) => <li><span>{r.name}</span><time>{r.language ?? ''}</time></li>)}</ul><em>{P.projects.go}</em>
+      </a>
+      <a class="card" data-key="github" href={P.github.href}>
+        <small>灯串 · GitHub</small><h2>{LIGHTS} 盏里亮着 {lit} 盏</h2>
+        <p>一盏灯是一天，最右边那盏是今天。过去一年一共提交 {gh.contributions?.total ?? '—'} 次。</p><p data-live="github">正在读取最近的动静…</p><em>{P.github.go}</em>
+      </a>
+      <a class="card" data-key="now" href={P.now.href}>
+        <small>夜宵档 · 此刻</small><h2 data-live="clock">吉隆坡</h2>
+        <p>{term.name}，在修 {term.units.map((u) => u.code).join('、')}。</p><p data-live="term">学期进度</p><em>{P.now.go}</em>
+      </a>
+      <a class="card" data-key="resume" href={P.resume.href}>
+        <small>邮筒 · 简历</small><h2>里面有一页纸</h2>
+        <p>教育、课程、技能和项目，都从数据自动生成，可以另存为 PDF。</p><em>{P.resume.go}</em>
+      </a>
     </div>
-    <p class="shan-caption" id="shan-caption" aria-live="polite"></p>
+
+    <div class="shop-head" id="shop-head">
+      <button type="button" id="back">← 回到街上</button>
+      <p><b>书店</b><span>这里放着我写的 {posts.length} 篇文章。点桌上的书读全文。</span></p>
+    </div>
+
+    <p class="street-foot"><span data-live="github">正在读取 GitHub 动态…</span></p>
   </div>
-  <script type="application/json" id="shan-data" set:html={JSON.stringify(months)} />
+
+  <script type="application/json" id="street-data" set:html={JSON.stringify({ days, books: onTable.length, cards: Object.fromEntries(places.map((p) => [p.key, p.card])) })} />
   <script>
-    import '../scripts/shan.ts';
+    import '../scripts/street/main.ts';
   </script>
 </Base>
